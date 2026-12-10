@@ -6,6 +6,8 @@ import org.lwjgl.glfw.GLFW;
  * The Hub, drawn and driven entirely by this class. It only needs a tiny drawing interface (Gfx) and polls
  * the mouse/keyboard through GLFW, so it does not depend on Minecraft's widget / input-event classes
  * (which changed a lot between 1.21.4, 1.21.11 and 26.x).
+ *
+ * Left click toggles an option. Right click on "Fast Crystal" shows / hides its delay settings.
  */
 public final class HubUi {
     public interface Gfx {
@@ -44,11 +46,6 @@ public final class HubUi {
     private static final int ROW = 22;
     private static final int BTN_H = 18;
     private static final int GAP = 6;
-    private static final int KEY_W = 64;
-    private static final int PANEL_H = HEAD_H + 6
-            + 2 * (SEC_H + 3 * ROW + GAP)   // CRYSTAL + MISC
-            + (SEC_H + ROW + GAP)           // KEYS
-            + BTN_H + PAD;                  // Done
 
     private static final int PLACE_MAX = 4;
     private static final int HIT_MAX = 10;
@@ -57,25 +54,25 @@ public final class HubUi {
 
     // layout rects: {x, y, w, h}
     private final int[] rFastCrystal = new int[4];
-    private final int[] rFastCrystalKey = new int[4];
     private final int[] rPlace = new int[4];
     private final int[] rHit = new int[4];
+    private final int[] rFastObsidian = new int[4];
     private final int[] rFastExp = new int[4];
-    private final int[] rFastExpKey = new int[4];
     private final int[] rChestEsp = new int[4];
-    private final int[] rChestEspKey = new int[4];
     private final int[] rMouseTweaks = new int[4];
-    private final int[] rMouseTweaksKey = new int[4];
     private final int[] rFreecam = new int[4];
     private final int[] rZoom = new int[4];
     private final int[] rDone = new int[4];
-    private int px, py, yCrystal, yMisc, yKeys;
+    private int px, py, panelH, yCrystal, yMisc, yKeys;
 
-    // 0 = idle, 1 = Freecam, 2 = Zoom, 3 = Fast Crystal, 4 = Fast EXP, 5 = Chest ESP (waiting for a key)
+    /** Fast Crystal's delay sliders are hidden until the toggle is right-clicked. */
+    private boolean crystalOpen = false;
+    // 0 = idle, 1 = waiting for Freecam key, 2 = waiting for Zoom key
     private int listening = 0;
     // -1 = none, 0 = place slider, 1 = hit slider
     private int dragging = -1;
     private boolean leftWasDown = true; // true so a click that was already held when the Hub opened is ignored
+    private boolean rightWasDown = true;
     private final boolean[] keyWas = new boolean[GLFW.GLFW_KEY_LAST + 1];
     private final boolean[] mouseWas = new boolean[8];
 
@@ -94,33 +91,45 @@ public final class HubUi {
         r[3] = h;
     }
 
+    private int crystalRows() {
+        return crystalOpen ? 4 : 2;
+    }
+
     private void layout(int sw, int sh) {
+        panelH = HEAD_H + 6
+                + (SEC_H + crystalRows() * ROW + GAP)   // CRYSTAL
+                + (SEC_H + 3 * ROW + GAP)               // MISC
+                + (SEC_H + ROW + GAP)                   // KEYS
+                + BTN_H + PAD;                          // Done
         px = sw / 2 - PANEL_W / 2;
-        py = Math.max(4, sh / 2 - PANEL_H / 2);
+        py = Math.max(4, sh / 2 - panelH / 2);
         int x = px + PAD;
         int w = PANEL_W - PAD * 2;
-        int tw = w - KEY_W - 4;
 
         int y = py + HEAD_H + 6;
 
         // CRYSTAL
         yCrystal = y;
         y += SEC_H;
-        set(rFastCrystal, x, y, tw, BTN_H);
-        set(rFastCrystalKey, x + tw + 4, y, KEY_W, BTN_H);
-        set(rPlace, x, y + ROW, w, BTN_H);
-        set(rHit, x, y + ROW * 2, w, BTN_H);
-        y += ROW * 3 + GAP;
+        set(rFastCrystal, x, y, w, BTN_H);
+        y += ROW;
+        if (crystalOpen) {
+            set(rPlace, x, y, w, BTN_H);
+            set(rHit, x, y + ROW, w, BTN_H);
+            y += ROW * 2;
+        } else {
+            set(rPlace, 0, -100, 0, 0);
+            set(rHit, 0, -100, 0, 0);
+        }
+        set(rFastObsidian, x, y, w, BTN_H);
+        y += ROW + GAP;
 
         // MISC
         yMisc = y;
         y += SEC_H;
-        set(rFastExp, x, y, tw, BTN_H);
-        set(rFastExpKey, x + tw + 4, y, KEY_W, BTN_H);
-        set(rChestEsp, x, y + ROW, tw, BTN_H);
-        set(rChestEspKey, x + tw + 4, y + ROW, KEY_W, BTN_H);
-        set(rMouseTweaks, x, y + ROW * 2, tw, BTN_H);
-        set(rMouseTweaksKey, x + tw + 4, y + ROW * 2, KEY_W, BTN_H);
+        set(rFastExp, x, y, w, BTN_H);
+        set(rChestEsp, x, y + ROW, w, BTN_H);
+        set(rMouseTweaks, x, y + ROW * 2, w, BTN_H);
         y += ROW * 3 + GAP;
 
         // KEYS
@@ -153,10 +162,6 @@ public final class HubUi {
     private void assign(int code) {
         if (listening == 1) Config.freecamKey = code;
         else if (listening == 2) Config.zoomKey = code;
-        else if (listening == 3) Config.fastCrystalKey = code;
-        else if (listening == 4) Config.fastExpKey = code;
-        else if (listening == 5) Config.chestEspKey = code;
-        else if (listening == 6) Config.mouseTweaksKey = code;
         Config.save();
         listening = 0;
     }
@@ -179,29 +184,24 @@ public final class HubUi {
         if (in(rFastCrystal, mx, my)) {
             Config.fastCrystal = !Config.fastCrystal;
             toggleAfter(null);
-        } else if (in(rFastCrystalKey, mx, my)) {
-            toggleListening(3, win);
-        } else if (in(rPlace, mx, my)) {
+        } else if (crystalOpen && in(rPlace, mx, my)) {
             dragging = 0;
             setSlider(0, mx);
-        } else if (in(rHit, mx, my)) {
+        } else if (crystalOpen && in(rHit, mx, my)) {
             dragging = 1;
             setSlider(1, mx);
+        } else if (in(rFastObsidian, mx, my)) {
+            Config.fastObsidian = !Config.fastObsidian;
+            toggleAfter(null);
         } else if (in(rFastExp, mx, my)) {
             Config.fastExp = !Config.fastExp;
             toggleAfter(null);
-        } else if (in(rFastExpKey, mx, my)) {
-            toggleListening(4, win);
         } else if (in(rChestEsp, mx, my)) {
             Config.chestEsp = !Config.chestEsp;
             toggleAfter(NastaroptiClient::clearTargets);
-        } else if (in(rChestEspKey, mx, my)) {
-            toggleListening(5, win);
         } else if (in(rMouseTweaks, mx, my)) {
             Config.mouseTweaks = !Config.mouseTweaks;
             toggleAfter(MouseTweaksToggle::apply);
-        } else if (in(rMouseTweaksKey, mx, my)) {
-            toggleListening(6, win);
         } else if (in(rFreecam, mx, my)) {
             toggleListening(1, win);
         } else if (in(rZoom, mx, my)) {
@@ -211,6 +211,13 @@ public final class HubUi {
             closeAction.run();
         } else {
             listening = 0; // clicked elsewhere: cancel binding
+        }
+    }
+
+    private void onRightClick(int mx, int my) {
+        if (in(rFastCrystal, mx, my)) {
+            crystalOpen = !crystalOpen;
+            dragging = -1;
         }
     }
 
@@ -226,6 +233,10 @@ public final class HubUi {
         }
         if (left && dragging >= 0) setSlider(dragging, mx);
         leftWasDown = left;
+
+        boolean right = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+        if (right && !rightWasDown) onRightClick(mx, my);
+        rightWasDown = right;
 
         if (listening != 0) {
             // middle / side mouse buttons can be bound
@@ -286,7 +297,7 @@ public final class HubUi {
         g.text(st, r[0] + r[2] - 6 - g.width(st), ty, enabled && on ? C_ACCENT : C_TEXT_DIM);
     }
 
-    /** Small centered button (key binds, Done). */
+    /** Centered button (key binds, Done). */
     private void plain(Gfx g, int[] r, String text, boolean active, int mx, int my) {
         box(g, r, false, in(r, mx, my));
         if (active) border(g, r[0], r[1], r[2], r[3], C_ACCENT);
@@ -319,29 +330,29 @@ public final class HubUi {
     public void render(Gfx g, int mx, int my, int sw, int sh) {
         layout(sw, sh);
         poll(mx, my);
+        layout(sw, sh); // re-layout in case a right click opened / closed the crystal settings
 
         g.gradient(0, 0, sw, sh, C_BG_TOP, C_BG_BOTTOM);
-        g.fill(px, py, px + PANEL_W, py + PANEL_H, C_PANEL);
+        g.fill(px, py, px + PANEL_W, py + panelH, C_PANEL);
         g.fill(px, py, px + PANEL_W, py + HEAD_H, C_TITLEBAR);
         g.fill(px, py + HEAD_H, px + PANEL_W, py + HEAD_H + 1, C_DIV);
-        border(g, px, py, PANEL_W, PANEL_H, C_BORDER);
+        border(g, px, py, PANEL_W, panelH, C_BORDER);
 
         String title = "Nastaropti Hub";
         g.text(title, px + PANEL_W / 2 - g.width(title) / 2, py + (HEAD_H - 8) / 2, C_TITLE);
 
-        section(g, "CRYSTAL", yCrystal);
+        section(g, crystalOpen ? "CRYSTAL  (right-click: hide settings)" : "CRYSTAL  (right-click: settings)", yCrystal);
         toggle(g, rFastCrystal, "Fast Crystal", Config.fastCrystal, true, mx, my);
-        plain(g, rFastCrystalKey, keyLabel(Config.fastCrystalKey, listening == 3), listening == 3, mx, my);
-        slider(g, rPlace, "Place delay", Config.placeDelay, PLACE_MAX, mx, my);
-        slider(g, rHit, "Hit delay", Config.hitDelay, HIT_MAX, mx, my);
+        if (crystalOpen) {
+            slider(g, rPlace, "Place delay", Config.placeDelay, PLACE_MAX, mx, my);
+            slider(g, rHit, "Hit delay", Config.hitDelay, HIT_MAX, mx, my);
+        }
+        toggle(g, rFastObsidian, "Fast Obsidian", Config.fastObsidian, true, mx, my);
 
         section(g, "MISC", yMisc);
         toggle(g, rFastExp, "Fast EXP", Config.fastExp, true, mx, my);
-        plain(g, rFastExpKey, keyLabel(Config.fastExpKey, listening == 4), listening == 4, mx, my);
         toggle(g, rChestEsp, "Chest ESP", Config.chestEsp, true, mx, my);
-        plain(g, rChestEspKey, keyLabel(Config.chestEspKey, listening == 5), listening == 5, mx, my);
         toggle(g, rMouseTweaks, "Mouse Tweaks", Config.mouseTweaks, MouseTweaksToggle.available(), mx, my);
-        plain(g, rMouseTweaksKey, keyLabel(Config.mouseTweaksKey, listening == 6), listening == 6, mx, my);
 
         section(g, listening != 0 ? "KEYS  -  press a key (Esc = cancel, Del = none)" : "KEYS", yKeys);
         plain(g, rFreecam, "Freecam " + keyLabel(Config.freecamKey, listening == 1), listening == 1, mx, my);

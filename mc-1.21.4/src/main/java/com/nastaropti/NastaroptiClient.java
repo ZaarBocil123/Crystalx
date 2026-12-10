@@ -56,10 +56,6 @@ public class NastaroptiClient implements ClientModInitializer {
     private static boolean hubWasDown = false;    // hidden hub key (F9), not in Controls
     private static boolean freecamWasDown = false;
     private static int mtTimer = 0;
-    private static boolean mouseTweaksWasDown = false;
-    private static boolean fastCrystalWasDown = false;
-    private static boolean fastExpWasDown = false;
-    private static boolean chestEspWasDown = false;
 
     @Override
     public void onInitializeClient() {
@@ -105,41 +101,6 @@ public class NastaroptiClient implements ClientModInitializer {
         }
         hubWasDown = hubDown;
 
-        // Optional toggle keys (set in the Hub, next to each option): press once = ON, again = OFF.
-        boolean cdDown = c.currentScreen == null && isDown(c, Config.fastCrystalKey);
-        if (cdDown && !fastCrystalWasDown) {
-            Config.fastCrystal = !Config.fastCrystal;
-            Config.save();
-            msg(c, "Fast Crystal", Config.fastCrystal);
-        }
-        fastCrystalWasDown = cdDown;
-
-        boolean feDown = c.currentScreen == null && isDown(c, Config.fastExpKey);
-        if (feDown && !fastExpWasDown) {
-            Config.fastExp = !Config.fastExp;
-            Config.save();
-            msg(c, "Fast EXP", Config.fastExp);
-        }
-        fastExpWasDown = feDown;
-
-        boolean ceDown = c.currentScreen == null && isDown(c, Config.chestEspKey);
-        if (ceDown && !chestEspWasDown) {
-            Config.chestEsp = !Config.chestEsp;
-            Config.save();
-            clearTargets();
-            msg(c, "Chest ESP", Config.chestEsp);
-        }
-        chestEspWasDown = ceDown;
-
-        boolean mtDown = c.currentScreen == null && isDown(c, Config.mouseTweaksKey);
-        if (mtDown && !mouseTweaksWasDown && MouseTweaksToggle.available()) {
-            Config.mouseTweaks = !Config.mouseTweaks;
-            Config.save();
-            MouseTweaksToggle.apply();
-            msg(c, "Mouse Tweaks", Config.mouseTweaks);
-        }
-        mouseTweaksWasDown = mtDown;
-
         zooming = c.currentScreen == null && isDown(c, Config.zoomKey);
 
         if (mtTimer++ % 200 == 0) MouseTweaksToggle.apply();
@@ -151,6 +112,7 @@ public class NastaroptiClient implements ClientModInitializer {
         }
         if (Config.fastCrystal) fastCrystalTick(c);
         if (Config.fastExp) fastExpTick(c);
+        if (Config.fastObsidian) fastObsidianTick(c);
     }
 
     private static void msg(MinecraftClient c, String name, boolean on) {
@@ -231,6 +193,15 @@ public class NastaroptiClient implements ClientModInitializer {
                 || c.player.getOffHandStack().isOf(Items.EXPERIENCE_BOTTLE))
                 && acc.nastaropti$getItemUseCooldown() > 0) {
             acc.nastaropti$setItemUseCooldown(0);
+        }
+    }
+
+    // ---- fast obsidian (uses the "Place delay" setting) ----
+    private static void fastObsidianTick(MinecraftClient c) {
+        MinecraftClientAccessor acc = (MinecraftClientAccessor) c;
+        if (c.player.getMainHandStack().isOf(Items.OBSIDIAN)
+                && acc.nastaropti$getItemUseCooldown() > Config.placeDelay) {
+            acc.nastaropti$setItemUseCooldown(Config.placeDelay);
         }
     }
 

@@ -10,14 +10,14 @@ One project folder per Minecraft version:
 
 The Hub (settings screen) opens with **F9**. This key is hidden: it is not listed in Controls and can't be rebound. The Hub can only be closed with its Done button.
 
-In the Hub you can set Fast Crystal (+ place/hit delay), Fast EXP, Chest ESP, an optional **toggle key** for each of those three (the `[key]` button right of each option: press it once = ON, again = OFF), and the Freecam / Zoom keys (click the key button, then press a key or a middle/side mouse button; Esc cancels, Delete = unbound). Those two keys are not in Minecraft's Controls menu.
+In the Hub you can toggle Fast Crystal, Fast Obsidian, Fast EXP, Chest ESP and Mouse Tweaks, and set the Freecam / Zoom keys (click the key button, then press a key or a middle/side mouse button; Esc cancels, Delete = unbound). **Right-click Fast Crystal** to show / hide its Place delay and Hit delay sliders (Fast Obsidian uses the Place delay too).
 
 - Zoom (default C, hold): scroll wheel while holding = zoom level
 - Freecam (default H): WASD, Space up, Shift down, Ctrl faster
 
 Settings are saved to `config/nastaropti.properties`.
 
-Mouse Tweaks can be switched on/off from the Hub (toggle + optional key like the other options; shows N/A if its settings cannot be found).
+Mouse Tweaks can be switched on/off from the Hub (shows N/A if its settings cannot be found).
 
 Bundled: [Mouse Tweaks](https://modrinth.com/mod/mouse-tweaks) by YaLTeR (BSD-3-Clause), included as a nested jar.
 

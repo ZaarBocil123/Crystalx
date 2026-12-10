@@ -13,6 +13,7 @@ import java.util.Properties;
 public final class Config {
     public static boolean fastCrystal = false;
     public static boolean fastExp = false;
+    public static boolean fastObsidian = false;
     public static boolean chestEsp = false;
     public static boolean mouseTweaks = true; // bundled Mouse Tweaks on/off
     public static int placeDelay = 0; // ticks, vanilla = 4
@@ -25,12 +26,6 @@ public final class Config {
     public static final int MOUSE_BASE = 1000;
     public static int freecamKey = GLFW.GLFW_KEY_H;
     public static int zoomKey = GLFW.GLFW_KEY_C;
-
-    // Optional toggle keys for the features (-1 = unbound). Press once = ON, press again = OFF.
-    public static int fastCrystalKey = -1;
-    public static int fastExpKey = -1;
-    public static int chestEspKey = -1;
-    public static int mouseTweaksKey = -1;
 
     private Config() {}
 
@@ -46,16 +41,13 @@ public final class Config {
             p.load(in);
             fastCrystal = Boolean.parseBoolean(p.getProperty("fastCrystal", "false"));
             fastExp = Boolean.parseBoolean(p.getProperty("fastExp", "false"));
+            fastObsidian = Boolean.parseBoolean(p.getProperty("fastObsidian", "false"));
             chestEsp = Boolean.parseBoolean(p.getProperty("chestEsp", "false"));
             mouseTweaks = Boolean.parseBoolean(p.getProperty("mouseTweaks", "true"));
             placeDelay = clamp(parse(p.getProperty("placeDelay"), 0), 0, 4);
             hitDelay = clamp(parse(p.getProperty("hitDelay"), 0), 0, 10);
             freecamKey = parse(p.getProperty("freecamKey"), GLFW.GLFW_KEY_H);
             zoomKey = parse(p.getProperty("zoomKey"), GLFW.GLFW_KEY_C);
-            fastCrystalKey = parse(p.getProperty("fastCrystalKey"), -1);
-            fastExpKey = parse(p.getProperty("fastExpKey"), -1);
-            chestEspKey = parse(p.getProperty("chestEspKey"), -1);
-            mouseTweaksKey = parse(p.getProperty("mouseTweaksKey"), -1);
         } catch (IOException ignored) {
         }
     }
@@ -64,16 +56,13 @@ public final class Config {
         Properties p = new Properties();
         p.setProperty("fastCrystal", Boolean.toString(fastCrystal));
         p.setProperty("fastExp", Boolean.toString(fastExp));
+        p.setProperty("fastObsidian", Boolean.toString(fastObsidian));
         p.setProperty("chestEsp", Boolean.toString(chestEsp));
         p.setProperty("mouseTweaks", Boolean.toString(mouseTweaks));
         p.setProperty("placeDelay", Integer.toString(placeDelay));
         p.setProperty("hitDelay", Integer.toString(hitDelay));
         p.setProperty("freecamKey", Integer.toString(freecamKey));
         p.setProperty("zoomKey", Integer.toString(zoomKey));
-        p.setProperty("fastCrystalKey", Integer.toString(fastCrystalKey));
-        p.setProperty("fastExpKey", Integer.toString(fastExpKey));
-        p.setProperty("chestEspKey", Integer.toString(chestEspKey));
-        p.setProperty("mouseTweaksKey", Integer.toString(mouseTweaksKey));
         try (OutputStream out = Files.newOutputStream(file())) {
             p.store(out, "Nastaropti");
         } catch (IOException ignored) {
