@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.nastaropti.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "EntityMixin",
+    "KeyMappingMixin",
+    "MinecraftAccessor",
+    "OptionInstanceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

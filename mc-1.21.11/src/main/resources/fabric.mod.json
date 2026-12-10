@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "nastaropti",
+  "version": "${version}",
+  "name": "Nastaropti",
+  "description": "Zoom, Freecam and a settings hub.",
+  "authors": [
+    "Naer"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.nastaropti.NastaroptiClient"
+    ]
+  },
+  "mixins": [
+    "nastaropti.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "icon": "assets/nastaropti/icon.png"
+}
