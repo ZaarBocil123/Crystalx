@@ -9,6 +9,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -116,6 +118,9 @@ public class NastaroptiClient implements ClientModInitializer {
         }
         if (Config.autoAnchor) autoAnchorTick(c, c.screen == null);
         else if (anchorPrevSlot >= 0) anchorReset(c);
+        if (Config.triggerbot) triggerbotTick(c, c.screen == null);
+        if (Config.autoMace) autoMaceTick(c, c.screen == null);
+        else if (macePrev >= 0) maceRestore(c);
         if (Config.fastCrystal) fastCrystalTick(c);
         if (Config.fastExp) fastExpTick(c);
         if (Config.fastObsidian) fastObsidianTick(c);
@@ -264,6 +269,72 @@ public class NastaroptiClient implements ClientModInitializer {
     public static void clearTargets() {
         targets = List.of();
         scanTimer = 0;
+    }
+
+    // ---- pvp: expand hitbox / triggerbot / auto mace ----
+    private static int macePrev = -1;
+
+    /** Called from EntityMixin: extra pick radius (client side raytrace only) for living entities other than you. */
+    public static float hitboxExpand(Entity e) {
+        if (!Config.hitbox || !(e instanceof LivingEntity)) return 0f;
+        Minecraft c = Minecraft.getInstance();
+        if (c == null || e == c.player) return 0f;
+        return Config.hitboxSize / 10f;
+    }
+
+    /** The living entity under the crosshair (not you), or null. */
+    private static Entity crosshairLiving(Minecraft c, boolean playersOnly) {
+        if (!((c.hitResult) instanceof EntityHitResult ehr)) return null;
+        Entity t = ehr.getEntity();
+        if (!(t instanceof LivingEntity le) || !le.isAlive() || t == c.player) return null;
+        if (playersOnly && !(t instanceof Player)) return null;
+        return t;
+    }
+
+    private static void attackEntity(Minecraft c, Entity t) {
+        c.gameMode.attack(c.player, t);
+        c.player.swing(InteractionHand.MAIN_HAND);
+    }
+
+    private static void triggerbotTick(Minecraft c, boolean noScreen) {
+        if (!noScreen || c.player.isUsingItem()) return;
+        Entity t = crosshairLiving(c, Config.triggerPlayersOnly);
+        if (t == null) return;
+        if (c.player.getAttackStrengthScale(0.5f) < Config.triggerCharge / 10f) return;
+        attackEntity(c, t);
+    }
+
+    private static void maceRestore(Minecraft c) {
+        if (macePrev >= 0 && Config.maceSwapBack && c.player != null) {
+            c.player.getInventory().setSelectedSlot(macePrev);
+        }
+        macePrev = -1;
+    }
+
+    // While you fall further than "Min fall" the mace is taken out (so its cooldown charges), and it hits whatever
+    // living entity you are looking at once charged. Swaps back when you stop falling.
+    private static void autoMaceTick(Minecraft c, boolean noScreen) {
+        if (!noScreen || (double) c.player.fallDistance < Config.maceFall) {
+            if (macePrev >= 0) maceRestore(c);
+            return;
+        }
+        Inventory inv = c.player.getInventory();
+        int slot = -1;
+        for (int i = 0; i < 9; i++) {
+            if (inv.getItem(i).is(Items.MACE)) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0) return;
+        if (inv.getSelectedSlot() != slot) {
+            if (macePrev < 0) macePrev = inv.getSelectedSlot();
+            inv.setSelectedSlot(slot);
+            return;
+        }
+        Entity t = crosshairLiving(c, false);
+        if (t == null || c.player.getAttackStrengthScale(0.5f) < 0.9f) return;
+        attackEntity(c, t);
     }
 
     // ---- auto anchor (macro) ----

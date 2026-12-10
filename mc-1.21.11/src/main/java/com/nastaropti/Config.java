@@ -20,6 +20,16 @@ public final class Config {
     /** Comma separated keys of the blocks picked in the Block ESP list (see BlockEspList). */
     public static String blockEspSet = "diamond,debris";
 
+    // PVP
+    public static boolean triggerbot = false;
+    public static boolean triggerPlayersOnly = true;
+    public static int triggerCharge = 9;   // minimum attack charge in tenths (0-10 = 0%-100%)
+    public static boolean autoMace = false;
+    public static int maceFall = 3;        // blocks you must have fallen before the mace is taken out (2-10)
+    public static boolean maceSwapBack = true;
+    public static boolean hitbox = false;
+    public static int hitboxSize = 3;      // extra hitbox size in tenths of a block (1-10)
+
     // Auto Anchor (anchor macro) settings
     public static boolean autoAnchor = false;
     public static int anchorCharges = 1;   // how many glowstone to put in before exploding (1-4)
@@ -57,6 +67,14 @@ public final class Config {
             mouseTweaks = Boolean.parseBoolean(p.getProperty("mouseTweaks", "true"));
             blockEsp = Boolean.parseBoolean(p.getProperty("blockEsp", "false"));
             blockEspSet = p.getProperty("blockEspSet", "diamond,debris");
+            triggerbot = Boolean.parseBoolean(p.getProperty("triggerbot", "false"));
+            triggerPlayersOnly = Boolean.parseBoolean(p.getProperty("triggerPlayersOnly", "true"));
+            triggerCharge = clamp(parse(p.getProperty("triggerCharge"), 9), 0, 10);
+            autoMace = Boolean.parseBoolean(p.getProperty("autoMace", "false"));
+            maceFall = clamp(parse(p.getProperty("maceFall"), 3), 2, 10);
+            maceSwapBack = Boolean.parseBoolean(p.getProperty("maceSwapBack", "true"));
+            hitbox = Boolean.parseBoolean(p.getProperty("hitbox", "false"));
+            hitboxSize = clamp(parse(p.getProperty("hitboxSize"), 3), 1, 10);
             autoAnchor = Boolean.parseBoolean(p.getProperty("autoAnchor", "false"));
             anchorCharges = clamp(parse(p.getProperty("anchorCharges"), 1), 1, 4);
             anchorDelay = clamp(parse(p.getProperty("anchorDelay"), 1), 0, 10);
@@ -80,6 +98,14 @@ public final class Config {
         p.setProperty("mouseTweaks", Boolean.toString(mouseTweaks));
         p.setProperty("blockEsp", Boolean.toString(blockEsp));
         p.setProperty("blockEspSet", blockEspSet);
+        p.setProperty("triggerbot", Boolean.toString(triggerbot));
+        p.setProperty("triggerPlayersOnly", Boolean.toString(triggerPlayersOnly));
+        p.setProperty("triggerCharge", Integer.toString(triggerCharge));
+        p.setProperty("autoMace", Boolean.toString(autoMace));
+        p.setProperty("maceFall", Integer.toString(maceFall));
+        p.setProperty("maceSwapBack", Boolean.toString(maceSwapBack));
+        p.setProperty("hitbox", Boolean.toString(hitbox));
+        p.setProperty("hitboxSize", Integer.toString(hitboxSize));
         p.setProperty("autoAnchor", Boolean.toString(autoAnchor));
         p.setProperty("anchorCharges", Integer.toString(anchorCharges));
         p.setProperty("anchorDelay", Integer.toString(anchorDelay));

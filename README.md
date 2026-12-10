@@ -28,3 +28,13 @@ Bundled: [Mouse Tweaks](https://modrinth.com/mod/mouse-tweaks) by YaLTeR (BSD-3-
 CI uses Gradle 8.12 (1.21.4), 9.2.1 (1.21.11) and 9.8.0 (26.2) because Loom requires those minimums.
 
 Build one version: `cd mc-26.2 && gradle build` (needs the Java version from the table). GitHub Actions builds all three on every push.
+
+## PVP section and scrolling
+
+The Hub scrolls with the mouse wheel when it is taller than the screen (a thin scrollbar shows on the right, and it stops at the top / bottom).
+
+PVP toggles (right-click one for its settings):
+
+- **Triggerbot**: attacks the living entity under your crosshair. Settings: Players only, Min charge (0-100%).
+- **Auto Mace**: while you fall further than Min fall, the mace is taken out of your hotbar and hits what you look at once charged; swaps back when you stop falling.
+- **Expand Hitbox**: makes other living entities easier to hit by adding up to 1.0 block to their pick radius. This only changes your client-side crosshair raytrace; the server still checks the real hitbox and reach.

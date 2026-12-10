@@ -1,6 +1,7 @@
 package com.nastaropti;
 
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWScrollCallback;
 
 /**
  * The Hub, drawn and driven entirely by this class. It only needs a tiny drawing interface (Gfx) and polls
@@ -59,20 +60,27 @@ public final class HubUi {
     private final int[] rBlockEsp = new int[4];
     private final int[] rAnchorBack = new int[4];
     private final int[][] rBlocks = new int[BlockEspList.ALL.length][4];
-    // sliders: 0 place delay, 1 hit delay, 2 anchor charges, 3 anchor delay, 4 glowstone slot, 5 explode slot
-    private static final String[] SL_NAME = {"Place delay", "Hit delay", "Charges", "Step delay", "Glowstone slot", "Explode slot"};
-    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0};
-    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9};
-    private final int[][] rSl = new int[6][4];
+    // sliders: 0 place, 1 hit, 2 anchor charges, 3 anchor delay, 4 glow slot, 5 explode slot, 6 trigger charge, 7 mace fall, 8 hitbox size
+    private static final String[] SL_NAME = {"Place delay", "Hit delay", "Charges", "Step delay", "Glowstone slot", "Explode slot",
+            "Min charge", "Min fall", "Hitbox size"};
+    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0, 0, 2, 1};
+    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9, 10, 10, 10};
+    private final int[][] rSl = new int[9][4];
+    private final int[] rTrigger = new int[4];
+    private final int[] rTrigPlayers = new int[4];
+    private final int[] rAutoMace = new int[4];
+    private final int[] rMaceBack = new int[4];
+    private final int[] rHitbox = new int[4];
     private final int[] rFastExp = new int[4];
     private final int[] rChestEsp = new int[4];
     private final int[] rMouseTweaks = new int[4];
     private final int[] rFreecam = new int[4];
     private final int[] rZoom = new int[4];
     private final int[] rDone = new int[4];
-    private int px, py, panelH, yCrystal, yMisc, yKeys;
+    private int px, py, panelH, yCrystal, yPvp, yMisc, yKeys;
+    private int scroll = 0, maxScroll = 0;
 
-    /** Which sub-panel is expanded (right-click a toggle): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP. */
+    /** Which sub-panel is expanded (right-click a toggle): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Auto Mace, 6 Hitbox. */
     private int open = 0;
     // 0 = idle, 1 = waiting for Freecam key, 2 = waiting for Zoom key
     private int listening = 0;
@@ -102,6 +110,10 @@ public final class HubUi {
         return 3 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0);
     }
 
+    private int pvpRows() {
+        return 3 + (open == 4 ? 2 : 0) + (open == 5 ? 2 : 0) + (open == 6 ? 1 : 0);
+    }
+
     private int miscRows() {
         return 4 + (open == 3 ? (BlockEspList.ALL.length + 1) / 2 : 0);
     }
@@ -115,11 +127,14 @@ public final class HubUi {
     private void layout(int sw, int sh) {
         panelH = HEAD_H + 6
                 + (SEC_H + crystalRows() * ROW + GAP)   // CRYSTAL
+                + (SEC_H + pvpRows() * ROW + GAP)       // PVP
                 + (SEC_H + miscRows() * ROW + GAP)      // MISC
                 + (SEC_H + ROW + GAP)                   // KEYS
                 + BTN_H + PAD;                          // Done
         px = sw / 2 - PANEL_W / 2;
-        py = Math.max(4, sh / 2 - panelH / 2);
+        maxScroll = Math.max(0, panelH - (sh - 8));
+        scroll = Math.max(0, Math.min(maxScroll, scroll));
+        py = maxScroll > 0 ? 4 - scroll : Math.max(4, sh / 2 - panelH / 2);
         int x = px + PAD;
         int w = PANEL_W - PAD * 2;
 
@@ -127,6 +142,8 @@ public final class HubUi {
 
         for (int[] r : rSl) hide(r);
         hide(rAnchorBack);
+        hide(rTrigPlayers);
+        hide(rMaceBack);
         for (int[] r : rBlocks) hide(r);
 
         // CRYSTAL
@@ -149,6 +166,31 @@ public final class HubUi {
                 y += ROW;
             }
             set(rAnchorBack, x, y, w, BTN_H);
+            y += ROW;
+        }
+        y += GAP;
+
+        // PVP
+        yPvp = y;
+        y += SEC_H;
+        set(rTrigger, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 4) {
+            set(rTrigPlayers, x, y, w, BTN_H);
+            set(rSl[6], x, y + ROW, w, BTN_H);
+            y += ROW * 2;
+        }
+        set(rAutoMace, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 5) {
+            set(rSl[7], x, y, w, BTN_H);
+            set(rMaceBack, x, y + ROW, w, BTN_H);
+            y += ROW * 2;
+        }
+        set(rHitbox, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 6) {
+            set(rSl[8], x, y, w, BTN_H);
             y += ROW;
         }
         y += GAP;
@@ -218,7 +260,10 @@ public final class HubUi {
             case 2 -> Config.anchorCharges;
             case 3 -> Config.anchorDelay;
             case 4 -> Config.anchorGlowSlot;
-            default -> Config.anchorBoomSlot;
+            case 5 -> Config.anchorBoomSlot;
+            case 6 -> Config.triggerCharge;
+            case 7 -> Config.maceFall;
+            default -> Config.hitboxSize;
         };
     }
 
@@ -232,7 +277,10 @@ public final class HubUi {
             case 2 -> Config.anchorCharges = v;
             case 3 -> Config.anchorDelay = v;
             case 4 -> Config.anchorGlowSlot = v;
-            default -> Config.anchorBoomSlot = v;
+            case 5 -> Config.anchorBoomSlot = v;
+            case 6 -> Config.triggerCharge = v;
+            case 7 -> Config.maceFall = v;
+            default -> Config.hitboxSize = v;
         }
     }
 
@@ -259,6 +307,21 @@ public final class HubUi {
             toggleAfter(null);
         } else if (in(rAutoAnchor, mx, my)) {
             Config.autoAnchor = !Config.autoAnchor;
+            toggleAfter(null);
+        } else if (in(rTrigger, mx, my)) {
+            Config.triggerbot = !Config.triggerbot;
+            toggleAfter(null);
+        } else if (open == 4 && in(rTrigPlayers, mx, my)) {
+            Config.triggerPlayersOnly = !Config.triggerPlayersOnly;
+            toggleAfter(null);
+        } else if (in(rAutoMace, mx, my)) {
+            Config.autoMace = !Config.autoMace;
+            toggleAfter(null);
+        } else if (open == 5 && in(rMaceBack, mx, my)) {
+            Config.maceSwapBack = !Config.maceSwapBack;
+            toggleAfter(null);
+        } else if (in(rHitbox, mx, my)) {
+            Config.hitbox = !Config.hitbox;
             toggleAfter(null);
         } else if (open == 2 && in(rAnchorBack, mx, my)) {
             Config.anchorSwapBack = !Config.anchorSwapBack;
@@ -292,6 +355,9 @@ public final class HubUi {
         if (in(rFastCrystal, mx, my)) target = 1;
         else if (in(rAutoAnchor, mx, my)) target = 2;
         else if (in(rBlockEsp, mx, my)) target = 3;
+        else if (in(rTrigger, mx, my)) target = 4;
+        else if (in(rAutoMace, mx, my)) target = 5;
+        else if (in(rHitbox, mx, my)) target = 6;
         if (target != 0) {
             open = open == target ? 0 : target;
             dragging = -1;
@@ -394,7 +460,10 @@ public final class HubUi {
         g.text(SL_NAME[i], r[0] + 8, ty, C_TEXT);
         String v;
         if (i == 2) v = value + (value == 1 ? " glowstone" : " glowstones");
-        else if (i >= 4) v = value == 0 ? "auto" : "slot " + value;
+        else if (i == 4 || i == 5) v = value == 0 ? "auto" : "slot " + value;
+        else if (i == 6) v = value == 0 ? "any" : value * 10 + "%";
+        else if (i == 7) v = value + " blocks";
+        else if (i == 8) v = "+" + (value / 10) + "." + (value % 10) + " blocks";
         else v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
         g.text(v, r[0] + r[2] - 6 - g.width(v), ty, C_TEXT);
     }
@@ -409,7 +478,30 @@ public final class HubUi {
         g.fill(x + g.width(title) + 6, y + 5, px + PANEL_W - PAD, y + 6, C_DIV);
     }
 
+    // ---- scrolling ----
+    // Scroll wheel events are collected by a GLFW callback chained in front of Minecraft's own (same trick as the
+    // zoom in NastaroptiClient), so no Minecraft input class is needed. It always passes the event on.
+    private static boolean scrollHooked = false;
+    private static double scrollAcc = 0;
+    private static long lastRender = 0;
+
+    private static void hookScroll(long win) {
+        if (scrollHooked || win == 0L) return;
+        scrollHooked = true;
+        final GLFWScrollCallback[] prev = new GLFWScrollCallback[1];
+        prev[0] = GLFW.glfwSetScrollCallback(win, (w, xo, yo) -> {
+            if (System.nanoTime() - lastRender < 300_000_000L) scrollAcc += yo;
+            if (prev[0] != null) prev[0].invoke(w, xo, yo);
+        });
+    }
+
     public void render(Gfx g, int mx, int my, int sw, int sh) {
+        hookScroll(GLFW.glfwGetCurrentContext());
+        lastRender = System.nanoTime();
+        if (scrollAcc != 0) {
+            scroll -= (int) Math.round(scrollAcc * 24);
+            scrollAcc = 0;
+        }
         layout(sw, sh);
         poll(mx, my);
         layout(sw, sh); // re-layout in case a right click opened / closed the crystal settings
@@ -436,6 +528,20 @@ public final class HubUi {
             toggle(g, rAnchorBack, "Swap back", Config.anchorSwapBack, true, mx, my);
         }
 
+        section(g, "PVP  (right-click: settings)", yPvp);
+        toggle(g, rTrigger, "Triggerbot", Config.triggerbot, true, mx, my);
+        if (open == 4) {
+            toggle(g, rTrigPlayers, "Players only", Config.triggerPlayersOnly, true, mx, my);
+            slider(g, 6, mx, my);
+        }
+        toggle(g, rAutoMace, "Auto Mace", Config.autoMace, true, mx, my);
+        if (open == 5) {
+            slider(g, 7, mx, my);
+            toggle(g, rMaceBack, "Swap back", Config.maceSwapBack, true, mx, my);
+        }
+        toggle(g, rHitbox, "Expand Hitbox", Config.hitbox, true, mx, my);
+        if (open == 6) slider(g, 8, mx, my);
+
         section(g, "MISC  (right-click Block ESP: pick blocks)", yMisc);
         toggle(g, rFastExp, "Fast EXP", Config.fastExp, true, mx, my);
         toggle(g, rChestEsp, "Chest ESP", Config.chestEsp, true, mx, my);
@@ -457,5 +563,15 @@ public final class HubUi {
         plain(g, rZoom, "Zoom " + keyLabel(Config.zoomKey, listening == 2), listening == 2, mx, my);
 
         plain(g, rDone, "Done", false, mx, my);
+
+        // scrollbar (only when the Hub is taller than the screen)
+        if (maxScroll > 0) {
+            int trackH = sh - 8;
+            int thumbH = Math.max(16, (int) (trackH * (double) trackH / panelH));
+            int thumbY = 4 + (int) ((trackH - thumbH) * (scroll / (double) maxScroll));
+            int bx = px + PANEL_W + 4;
+            g.fill(bx, 4, bx + 3, 4 + trackH, C_DIV);
+            g.fill(bx, thumbY, bx + 3, thumbY + thumbH, C_SLIDER);
+        }
     }
 }

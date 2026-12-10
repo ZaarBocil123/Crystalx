@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin {
@@ -18,5 +19,11 @@ public abstract class EntityMixin {
             NastaroptiClient.fpitch = MathHelper.clamp(NastaroptiClient.fpitch + (float) dy * 0.15F, -90.0F, 90.0F);
             ci.cancel();
         }
+    }
+
+    @Inject(method = "getTargetingMargin", at = @At("RETURN"), cancellable = true)
+    private void nastaropti$hitbox(CallbackInfoReturnable<Float> cir) {
+        float extra = NastaroptiClient.hitboxExpand((Entity) (Object) this);
+        if (extra > 0f) cir.setReturnValue(cir.getReturnValue() + extra);
     }
 }
