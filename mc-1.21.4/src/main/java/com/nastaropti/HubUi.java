@@ -1,15 +1,18 @@
 package com.nastaropti;
 
+import java.util.IdentityHashMap;
+
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWScrollCallback;
 
 /**
- * The Hub, drawn and driven entirely by this class. It only needs a tiny drawing interface (Gfx) and polls
- * the mouse/keyboard through GLFW, so it does not depend on Minecraft's widget / input-event classes
- * (which changed a lot between 1.21.4, 1.21.11 and 26.x).
+ * The Hub, drawn and driven entirely by this class, styled after the Meteor Client click GUI.
+ * It only needs a tiny drawing interface (Gfx) and polls the mouse/keyboard through GLFW, so it does not
+ * depend on Minecraft's widget / input-event classes (which changed a lot between 1.21.4, 1.21.11 and 26.x).
  *
- * Layout: one panel per category, side by side (CRYSTAL | PVP + KEYS | MISC), every module is a row with a
- * switch. Left click toggles a module, right click on a module opens / closes its settings.
+ * Layout: floating windows (CRYSTAL, COMBAT, BINDS, MISC). Drag a window by its header to move it, click a
+ * window to bring it to the front. Every module is a row: left click toggles it, right click opens / closes
+ * its settings (rows marked with "+").
  */
 public final class HubUi {
     public interface Gfx {
@@ -22,41 +25,55 @@ public final class HubUi {
         int width(String s);
     }
 
-    // ---- dark theme with a blue accent ----
-    private static final int C_BG_TOP = 0xB0101010;
-    private static final int C_BG_BOTTOM = 0xB0000000;
-    private static final int C_PANEL = 0xF0161618;
-    private static final int C_BORDER = 0xFF2E2E33;
-    private static final int C_HEADER = 0xFF1F1F23;
-    private static final int C_DIV = 0xFF38383C;
-    private static final int C_TITLE = 0xFF9BE8FF;
-    private static final int C_ROW_HOVER = 0xFF26262A;
-    private static final int C_ACCENT = 0xFF5AAEFF;
-    private static final int C_TEXT = 0xFFE6E6EA;
-    private static final int C_TEXT_DIM = 0xFF8E8E93;
-    private static final int C_SW_OFF = 0xFF3A3A3F;
-    private static final int C_KNOB_OFF = 0xFFA8A8AE;
-    private static final int C_SW_ON = 0xFF2F72D8;
-    private static final int C_KNOB_ON = 0xFFFFFFFF;
-    private static final int C_SUB_BG = 0xFF0E0E10;
-    private static final int C_SLIDER = 0xFF2F72D8;
+    // ---- Meteor-like theme: dark windows, purple accent ----
+    private static final int C_BG_TOP = 0x90000000;
+    private static final int C_BG_BOTTOM = 0xA0000000;
+    private static final int C_WIN = 0xD0101010;
+    private static final int C_BORDER = 0xFF000000;
+    private static final int C_HEADER = 0xFF0A0A0A;
+    private static final int C_ACCENT = 0xFF913DE2;
+    private static final int C_ACCENT_FILL = 0xE0913DE2;
+    private static final int C_MOD = 0xB0262626;
+    private static final int C_MOD_HOVER = 0xC0343434;
+    private static final int C_SUB = 0xE00B0B0B;
+    private static final int C_SUB_HOVER = 0xE0181818;
+    private static final int C_TEXT = 0xFFFFFFFF;
+    private static final int C_TEXT_DIM = 0xFFA0A0A0;
+    private static final int C_BOX = 0xFF6A6A6A;
+    private static final int C_TRACK = 0xFF3A3A3A;
+    private static final int C_KEYBOX = 0xFF2E2E2E;
+    private static final int C_TIP_BG = 0xF0101010;
 
     // ---- layout ----
-    private static final int COL_W_MAX = 150;
+    private static final int COL_W_MAX = 130;
     private static final int COL_W_MIN = 96;
     private static final int COL_GAP = 8;
     private static final int EDGE = 8;
+    private static final int TOP = 12;
     private static final int PAD = 4;
     private static final int HEAD_H = 20;
-    private static final int ROW = 18;
-    private static final int FOOT_H = 12;
+    private static final int ROW = 16;
 
     private static final int PLACE_MAX = 4;
     private static final int HIT_MAX = 10;
 
+    // windows
+    private static final int W_CRYSTAL = 0;
+    private static final int W_PVP = 1;
+    private static final int W_KEYS = 2;
+    private static final int W_MISC = 3;
+    private static final String[] W_TITLE = {"Crystal", "Combat", "Binds", "Misc"};
+
+    // window state is static so the windows stay where you put them when the Hub is reopened
+    private static final int[] WX = new int[4];
+    private static final int[] WY = new int[4];
+    private static final int[] Z = {0, 1, 2, 3}; // back to front
+    private static boolean placed = false;
+
     private final Runnable closeAction;
 
     // layout rects: {x, y, w, h}
+    private final int[][] pan = new int[4][4];
     private final int[] rFastCrystal = new int[4];
     private final int[] rFastObsidian = new int[4];
     private final int[] rAutoAnchor = new int[4];
@@ -70,6 +87,9 @@ public final class HubUi {
             "Axes", "Mace", "Trident", "Other / fists", "Totem hotbar slot"};
     private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0, 0, 0, 1, 3, 0, 2, 0, 0, 0, 0, 0};
     private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9, 10, 10, 10, 5, 10, 20, 10, 10, 10, 10, 9};
+    // which window each slider belongs to
+    private static final int[] SL_WIN = {W_CRYSTAL, W_CRYSTAL, W_CRYSTAL, W_CRYSTAL, W_CRYSTAL, W_CRYSTAL,
+            W_PVP, W_CRYSTAL, W_PVP, W_CRYSTAL, W_CRYSTAL, W_CRYSTAL, W_PVP, W_PVP, W_PVP, W_PVP, W_CRYSTAL};
     private final int[][] rSl = new int[17][4];
     private final int[] rTrigger = new int[4];
     private final int[] rTrigPlayers = new int[4];
@@ -83,24 +103,30 @@ public final class HubUi {
     private final int[] rMouseTweaks = new int[4];
     private final int[] rFreecam = new int[4];
     private final int[] rZoom = new int[4];
-    // panels: crystal, pvp, keys, misc
-    private final int[] pCrystal = new int[4];
-    private final int[] pPvp = new int[4];
-    private final int[] pKeys = new int[4];
-    private final int[] pMisc = new int[4];
-    private int colW = COL_W_MAX, hintY, contentH;
+    private int colW = COL_W_MAX, bottomY;
     private int scroll = 0, maxScroll = 0;
 
-    /** Which sub-panel is expanded (right-click a module): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Inventory Totem, 6 Hitbox, 7 Auto Crystal. */
+    /** Which settings list is expanded (right-click a module): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Inventory Totem, 6 Hitbox, 7 Auto Crystal. */
     private int open = 0;
     // 0 = idle, 1 = waiting for Freecam key, 2 = waiting for Zoom key
     private int listening = 0;
     // -1 = none, otherwise the slider index (see SL_NAME)
     private int dragging = -1;
+    // window being dragged by its header, -1 = none
+    private int winDrag = -1;
+    private int dragDX, dragDY;
     private boolean leftWasDown = true; // true so a click that was already held when the Hub opened is ignored
     private boolean rightWasDown = true;
     private final boolean[] keyWas = new boolean[GLFW.GLFW_KEY_LAST + 1];
     private final boolean[] mouseWas = new boolean[8];
+
+    // module highlight animation (0..1 per module row)
+    private final IdentityHashMap<int[], Float> anim = new IdentityHashMap<>();
+    private long lastFrame = 0;
+    private float frameDt = 0f;
+
+    // tooltip for the hovered module
+    private String tip = null;
 
     public HubUi(Runnable closeAction) {
         this.closeAction = closeAction;
@@ -135,27 +161,51 @@ public final class HubUi {
     }
 
     private static int panelH(int rows) {
-        return HEAD_H + PAD + rows * ROW + PAD;
+        return HEAD_H + rows * ROW + PAD;
     }
 
     private void hide(int[] r) {
         set(r, 0, -100, 0, 0);
     }
 
-    private void layout(int sw, int sh) {
-        colW = Math.max(COL_W_MIN, Math.min(COL_W_MAX, (sw - EDGE * 2 - COL_GAP * 2) / 3));
-        int totalW = colW * 3 + COL_GAP * 2;
-        int x0 = sw / 2 - totalW / 2;
+    // ---- window z-order ----
+    private int topWindowAt(int mx, int my) {
+        for (int i = Z.length - 1; i >= 0; i--) {
+            if (in(pan[Z[i]], mx, my)) return Z[i];
+        }
+        return -1;
+    }
 
-        int h1 = panelH(crystalRows());
-        int h2 = panelH(pvpRows()) + COL_GAP + panelH(2);
-        int h3 = panelH(miscRows());
-        int hMax = Math.max(h1, Math.max(h2, h3));
-        contentH = hMax + 4 + FOOT_H;
-        maxScroll = Math.max(0, contentH - (sh - 8));
+    private static void bringToFront(int w) {
+        int idx = 0;
+        for (int i = 0; i < Z.length; i++) if (Z[i] == w) idx = i;
+        for (int i = idx; i < Z.length - 1; i++) Z[i] = Z[i + 1];
+        Z[Z.length - 1] = w;
+    }
+
+    private void layout(int sw, int sh) {
+        colW = Math.max(COL_W_MIN, Math.min(COL_W_MAX, (sw - EDGE * 2 - COL_GAP * 3) / 4));
+        if (!placed) {
+            int totalW = colW * 4 + COL_GAP * 3;
+            int x0 = sw / 2 - totalW / 2;
+            for (int i = 0; i < 4; i++) {
+                WX[i] = x0 + i * (colW + COL_GAP);
+                WY[i] = TOP;
+            }
+            placed = true;
+        }
+
+        int[] h = {panelH(crystalRows()), panelH(pvpRows()), panelH(2), panelH(miscRows())};
+        int bottom = 0;
+        for (int i = 0; i < 4; i++) {
+            WX[i] = Math.max(0, Math.min(Math.max(0, sw - colW), WX[i]));
+            WY[i] = Math.max(0, WY[i]);
+            bottom = Math.max(bottom, WY[i] + h[i]);
+        }
+        maxScroll = Math.max(0, bottom + 24 - sh);
         scroll = Math.max(0, Math.min(maxScroll, scroll));
-        int top = maxScroll > 0 ? 4 - scroll : Math.max(4, sh / 2 - contentH / 2);
-        hintY = top + hMax + 4;
+        bottomY = bottom + 24;
+        for (int i = 0; i < 4; i++) set(pan[i], WX[i], WY[i] - scroll, colW, h[i]);
 
         for (int[] r : rSl) hide(r);
         hide(rAnchorBack);
@@ -164,13 +214,11 @@ public final class HubUi {
         hide(rAcBreak);
         for (int[] r : rBlocks) hide(r);
 
-        int rw = colW - PAD * 2;
+        int rw = colW;
 
-        // ---- column 1: CRYSTAL ----
-        int cx = x0;
-        int x = cx + PAD;
-        set(pCrystal, cx, top, colW, h1);
-        int y = top + HEAD_H + PAD;
+        // ---- CRYSTAL ----
+        int x = pan[W_CRYSTAL][0];
+        int y = pan[W_CRYSTAL][1] + HEAD_H;
         set(rFastCrystal, x, y, rw, ROW);
         y += ROW;
         if (open == 1) {
@@ -197,9 +245,9 @@ public final class HubUi {
                 set(rSl[i], x, y, rw, ROW);
                 y += ROW;
             }
-            int half = (rw - 2) / 2;
+            int half = (rw - 1) / 2;
             set(rAcPlace, x, y, half, ROW);
-            set(rAcBreak, x + half + 2, y, rw - half - 2, ROW);
+            set(rAcBreak, x + half + 1, y, rw - half - 1, ROW);
             y += ROW;
         }
         set(rHopper, x, y, rw, ROW);
@@ -209,12 +257,9 @@ public final class HubUi {
             set(rSl[16], x, y + ROW, rw, ROW);
         }
 
-        // ---- column 2: PVP + KEYS ----
-        cx = x0 + colW + COL_GAP;
-        x = cx + PAD;
-        int hp = panelH(pvpRows());
-        set(pPvp, cx, top, colW, hp);
-        y = top + HEAD_H + PAD;
+        // ---- COMBAT ----
+        x = pan[W_PVP][0];
+        y = pan[W_PVP][1] + HEAD_H;
         set(rTrigger, x, y, rw, ROW);
         y += ROW;
         if (open == 4) {
@@ -229,17 +274,15 @@ public final class HubUi {
         y += ROW;
         if (open == 6) set(rSl[8], x, y, rw, ROW);
 
-        int ky = top + hp + COL_GAP;
-        set(pKeys, cx, ky, colW, panelH(2));
-        y = ky + HEAD_H + PAD;
+        // ---- BINDS ----
+        x = pan[W_KEYS][0];
+        y = pan[W_KEYS][1] + HEAD_H;
         set(rFreecam, x, y, rw, ROW);
         set(rZoom, x, y + ROW, rw, ROW);
 
-        // ---- column 3: MISC ----
-        cx = x0 + (colW + COL_GAP) * 2;
-        x = cx + PAD;
-        set(pMisc, cx, top, colW, h3);
-        y = top + HEAD_H + PAD;
+        // ---- MISC ----
+        x = pan[W_MISC][0];
+        y = pan[W_MISC][1] + HEAD_H;
         set(rFastExp, x, y, rw, ROW);
         y += ROW;
         set(rChestEsp, x, y, rw, ROW);
@@ -330,21 +373,41 @@ public final class HubUi {
         }
     }
 
-    private void onClick(int mx, int my, long win) {
+    private boolean sliderHit(int w, int mx, int my) {
         for (int i = 0; i < rSl.length; i++) {
-            if (in(rSl[i], mx, my)) {
+            if (SL_WIN[i] == w && in(rSl[i], mx, my)) {
                 dragging = i;
                 setSlider(i, mx);
-                return;
+                return true;
             }
         }
-        for (int i = 0; i < rBlocks.length; i++) {
-            if (in(rBlocks[i], mx, my)) {
-                BlockEspList.toggle(BlockEspList.ALL[i].key());
-                toggleAfter(NastaroptiClient::clearTargets);
-                return;
-            }
+        return false;
+    }
+
+    private void onClick(int mx, int my, long win) {
+        int w = topWindowAt(mx, my);
+        if (w < 0) {
+            listening = 0; // clicked outside every window: cancel binding
+            return;
         }
+        bringToFront(w);
+        if (w != W_KEYS) listening = 0;
+        if (my < pan[w][1] + HEAD_H) { // header: start moving the window
+            winDrag = w;
+            dragDX = mx - pan[w][0];
+            dragDY = my - pan[w][1];
+            return;
+        }
+        switch (w) {
+            case W_CRYSTAL -> clickCrystal(mx, my);
+            case W_PVP -> clickPvp(mx, my);
+            case W_KEYS -> clickKeys(mx, my, win);
+            default -> clickMisc(mx, my);
+        }
+    }
+
+    private void clickCrystal(int mx, int my) {
+        if (sliderHit(W_CRYSTAL, mx, my)) return;
         if (in(rFastCrystal, mx, my)) {
             Config.fastCrystal = !Config.fastCrystal;
             toggleAfter(null);
@@ -354,11 +417,8 @@ public final class HubUi {
         } else if (in(rAutoAnchor, mx, my)) {
             Config.autoAnchor = !Config.autoAnchor;
             toggleAfter(null);
-        } else if (in(rTrigger, mx, my)) {
-            Config.triggerbot = !Config.triggerbot;
-            toggleAfter(null);
-        } else if (open == 4 && in(rTrigPlayers, mx, my)) {
-            Config.triggerPlayersOnly = !Config.triggerPlayersOnly;
+        } else if (open == 2 && in(rAnchorBack, mx, my)) {
+            Config.anchorSwapBack = !Config.anchorSwapBack;
             toggleAfter(null);
         } else if (in(rAutoCrystal, mx, my)) {
             Config.autoCrystal = !Config.autoCrystal;
@@ -372,13 +432,37 @@ public final class HubUi {
         } else if (in(rHopper, mx, my)) {
             Config.hopperTotem = !Config.hopperTotem;
             toggleAfter(null);
+        }
+    }
+
+    private void clickPvp(int mx, int my) {
+        if (sliderHit(W_PVP, mx, my)) return;
+        if (in(rTrigger, mx, my)) {
+            Config.triggerbot = !Config.triggerbot;
+            toggleAfter(null);
+        } else if (open == 4 && in(rTrigPlayers, mx, my)) {
+            Config.triggerPlayersOnly = !Config.triggerPlayersOnly;
+            toggleAfter(null);
         } else if (in(rHitbox, mx, my)) {
             Config.hitbox = !Config.hitbox;
             toggleAfter(null);
-        } else if (open == 2 && in(rAnchorBack, mx, my)) {
-            Config.anchorSwapBack = !Config.anchorSwapBack;
-            toggleAfter(null);
-        } else if (in(rFastExp, mx, my)) {
+        }
+    }
+
+    private void clickKeys(int mx, int my, long win) {
+        if (in(rFreecam, mx, my)) toggleListening(1, win);
+        else if (in(rZoom, mx, my)) toggleListening(2, win);
+    }
+
+    private void clickMisc(int mx, int my) {
+        for (int i = 0; i < rBlocks.length; i++) {
+            if (in(rBlocks[i], mx, my)) {
+                BlockEspList.toggle(BlockEspList.ALL[i].key());
+                toggleAfter(NastaroptiClient::clearTargets);
+                return;
+            }
+        }
+        if (in(rFastExp, mx, my)) {
             Config.fastExp = !Config.fastExp;
             toggleAfter(null);
         } else if (in(rChestEsp, mx, my)) {
@@ -390,31 +474,37 @@ public final class HubUi {
         } else if (in(rMouseTweaks, mx, my)) {
             Config.mouseTweaks = !Config.mouseTweaks;
             toggleAfter(MouseTweaksToggle::apply);
-        } else if (in(rFreecam, mx, my)) {
-            toggleListening(1, win);
-        } else if (in(rZoom, mx, my)) {
-            toggleListening(2, win);
-        } else {
-            listening = 0; // clicked elsewhere: cancel binding
         }
     }
 
     private void onRightClick(int mx, int my) {
+        int w = topWindowAt(mx, my);
+        if (w < 0 || my < pan[w][1] + HEAD_H) return;
         int target = 0;
-        if (in(rFastCrystal, mx, my)) target = 1;
-        else if (in(rAutoAnchor, mx, my)) target = 2;
-        else if (in(rBlockEsp, mx, my)) target = 3;
-        else if (in(rTrigger, mx, my)) target = 4;
-        else if (in(rHopper, mx, my)) target = 5;
-        else if (in(rAutoCrystal, mx, my)) target = 7;
-        else if (in(rHitbox, mx, my)) target = 6;
+        switch (w) {
+            case W_CRYSTAL -> {
+                if (in(rFastCrystal, mx, my)) target = 1;
+                else if (in(rAutoAnchor, mx, my)) target = 2;
+                else if (in(rHopper, mx, my)) target = 5;
+                else if (in(rAutoCrystal, mx, my)) target = 7;
+            }
+            case W_PVP -> {
+                if (in(rTrigger, mx, my)) target = 4;
+                else if (in(rHitbox, mx, my)) target = 6;
+            }
+            case W_MISC -> {
+                if (in(rBlockEsp, mx, my)) target = 3;
+            }
+            default -> {
+            }
+        }
         if (target != 0) {
             open = open == target ? 0 : target;
             dragging = -1;
         }
     }
 
-    private void poll(int mx, int my) {
+    private void poll(int mx, int my, int sh) {
         long win = GLFW.glfwGetCurrentContext();
         if (win == 0L) return;
 
@@ -423,8 +513,13 @@ public final class HubUi {
         if (!left) {
             if (dragging >= 0) Config.save();
             dragging = -1;
+            winDrag = -1;
         }
         if (left && dragging >= 0) setSlider(dragging, mx);
+        if (left && winDrag >= 0) {
+            WX[winDrag] = mx - dragDX;
+            WY[winDrag] = Math.max(0, my - dragDY + scroll);
+        }
         leftWasDown = left;
 
         boolean right = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
@@ -460,7 +555,7 @@ public final class HubUi {
         }
     }
 
-    // ---- rendering ----
+    // ---- rendering helpers ----
     private static void border(Gfx g, int x, int y, int w, int h, int c) {
         g.fill(x, y, x + w, y + 1, c);
         g.fill(x, y + h - 1, x + w, y + h, c);
@@ -475,74 +570,98 @@ public final class HubUi {
         return t + "..";
     }
 
-    /** Rectangle with the four corner pixels cut off. */
-    private static void pill(Gfx g, int x, int y, int w, int h, int c) {
-        g.fill(x + 1, y, x + w - 1, y + h, c);
-        g.fill(x, y + 1, x + w, y + h - 1, c);
+    private float animate(int[] r, boolean on) {
+        float target = on ? 1f : 0f;
+        Float f = anim.get(r);
+        float cur = f == null ? target : f;
+        float step = frameDt * 7f;
+        if (cur < target) cur = Math.min(target, cur + step);
+        else if (cur > target) cur = Math.max(target, cur - step);
+        anim.put(r, cur);
+        return cur;
     }
 
-    private static void rowBg(Gfx g, int[] r, boolean hover) {
-        if (hover) g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], C_ROW_HOVER);
+    /** Window frame: body, centred title, accent line under the header. */
+    private void window(Gfx g, int w) {
+        int[] p = pan[w];
+        g.fill(p[0], p[1], p[0] + p[2], p[1] + p[3], C_WIN);
+        g.fill(p[0], p[1], p[0] + p[2], p[1] + HEAD_H, C_HEADER);
+        g.fill(p[0], p[1] + HEAD_H - 1, p[0] + p[2], p[1] + HEAD_H, C_ACCENT);
+        border(g, p[0], p[1], p[2], p[3], C_BORDER);
+        String t = W_TITLE[w];
+        g.text(t, p[0] + (p[2] - g.width(t)) / 2, p[1] + (HEAD_H - 8) / 2, C_TEXT);
     }
 
-    /** Active marker: a thin bar on the panel edge, like the module list of other clients. */
-    private static void activeBar(Gfx g, int[] r) {
-        g.fill(r[0] - PAD, r[1], r[0] - PAD + 2, r[1] + r[3], C_ACCENT);
-    }
-
-    private static void sw(Gfx g, int x, int y, boolean on) {
-        pill(g, x, y, 16, 8, on ? C_SW_ON : C_SW_OFF);
-        pill(g, on ? x + 9 : x + 1, y + 1, 6, 6, on ? C_KNOB_ON : C_KNOB_OFF);
-    }
-
-    /** "NAME ........ [switch]". swatch >= 0 draws a small colour square before the name (block list). */
-    private void toggle(Gfx g, int[] r, String name, boolean on, boolean enabled, int mx, int my, int swatch) {
-        rowBg(g, r, in(r, mx, my));
-        boolean act = on && enabled;
-        if (act) activeBar(g, r);
+    /** A module row: accent fill sweeps in when enabled, "+" / "-" shows it has settings. */
+    private void module(Gfx g, int[] r, String name, boolean on, boolean enabled, boolean hasSettings, boolean expanded,
+                        int mx, int my, String desc) {
+        boolean hover = in(r, mx, my);
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? C_MOD_HOVER : C_MOD);
+        float a = animate(r, on && enabled);
+        if (a > 0.01f) {
+            g.fill(r[0], r[1], r[0] + Math.max(1, (int) (r[2] * a)), r[1] + r[3], C_ACCENT_FILL);
+        }
         int ty = r[1] + (r[3] - 8) / 2;
-        int tx = r[0] + 4;
+        String label = trim(g, name, r[2] - 24);
+        g.text(label, r[0] + 5, ty, enabled ? C_TEXT : C_TEXT_DIM);
+        if (!enabled) {
+            g.text("N/A", r[0] + r[2] - 5 - g.width("N/A"), ty, C_TEXT_DIM);
+        } else if (hasSettings) {
+            String s = expanded ? "-" : "+";
+            g.text(s, r[0] + r[2] - 6 - g.width(s), ty, on ? C_TEXT : C_TEXT_DIM);
+        }
+        if (hover && desc != null) tip = desc;
+    }
+
+    /** Boolean setting: "Name ......... [x]". swatch >= 0 draws a small colour square before the name. */
+    private void setBool(Gfx g, int[] r, String name, boolean on, int mx, int my, int swatch) {
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], in(r, mx, my) ? C_SUB_HOVER : C_SUB);
+        g.fill(r[0], r[1], r[0] + 1, r[1] + r[3], C_ACCENT);
+        int ty = r[1] + (r[3] - 8) / 2;
+        int tx = r[0] + 7;
         if (swatch >= 0) {
-            g.fill(tx, r[1] + 5, tx + 6, r[1] + r[3] - 5, 0xFF000000 | swatch);
+            g.fill(tx, r[1] + 4, tx + 6, r[1] + r[3] - 4, 0xFF000000 | swatch);
             tx += 10;
         }
-        String label = trim(g, name.toUpperCase(), r[2] - (tx - r[0]) - 26);
-        g.text(label, tx, ty, act ? C_ACCENT : (enabled ? C_TEXT : C_TEXT_DIM));
-        if (enabled) {
-            sw(g, r[0] + r[2] - 20, r[1] + (r[3] - 8) / 2, on);
-        } else {
-            g.text("N/A", r[0] + r[2] - 4 - g.width("N/A"), ty, C_TEXT_DIM);
-        }
+        g.text(trim(g, name, r[2] - (tx - r[0]) - 20), tx, ty, C_TEXT);
+        int bx = r[0] + r[2] - 14;
+        int by = r[1] + (r[3] - 8) / 2;
+        border(g, bx, by, 8, 8, C_BOX);
+        if (on) g.fill(bx + 2, by + 2, bx + 6, by + 6, C_ACCENT);
     }
 
-    private void toggle(Gfx g, int[] r, String name, boolean on, boolean enabled, int mx, int my) {
-        toggle(g, r, name, on, enabled, mx, my, -1);
-    }
-
-    /** Small centred on/off button (Place / Break). */
+    /** Small on/off button (Place / Break). */
     private void chip(Gfx g, int[] r, String name, boolean on, int mx, int my) {
-        pill(g, r[0], r[1] + 1, r[2], r[3] - 2, on ? C_SW_ON : (in(r, mx, my) ? C_ROW_HOVER : C_SW_OFF));
-        String s = name.toUpperCase();
-        g.text(s, r[0] + (r[2] - g.width(s)) / 2, r[1] + (r[3] - 8) / 2, on ? C_KNOB_ON : C_TEXT_DIM);
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], in(r, mx, my) ? C_SUB_HOVER : C_SUB);
+        int x = r[0] + 2, y = r[1] + 2, w = r[2] - 4, h = r[3] - 4;
+        g.fill(x, y, x + w, y + h, on ? C_ACCENT_FILL : C_KEYBOX);
+        g.text(name, x + (w - g.width(name)) / 2, r[1] + (r[3] - 8) / 2, on ? C_TEXT : C_TEXT_DIM);
     }
 
-    /** Key bind row: "FREECAM ...... [H]". */
+    /** Key bind row: "Freecam ...... [H]". */
     private void keyRow(Gfx g, int[] r, String name, String key, boolean active, int mx, int my) {
-        rowBg(g, r, in(r, mx, my));
-        if (active) activeBar(g, r);
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], in(r, mx, my) ? C_MOD_HOVER : C_MOD);
         int ty = r[1] + (r[3] - 8) / 2;
-        g.text(name.toUpperCase(), r[0] + 4, ty, active ? C_ACCENT : C_TEXT);
-        g.text(key, r[0] + r[2] - 4 - g.width(key), ty, active ? C_ACCENT : C_TEXT_DIM);
+        g.text(name, r[0] + 5, ty, C_TEXT);
+        int bw = g.width(key) + 8;
+        int bx = r[0] + r[2] - bw - 3;
+        g.fill(bx, r[1] + 2, bx + bw, r[1] + r[3] - 2, active ? C_ACCENT_FILL : C_KEYBOX);
+        g.text(key, bx + 4, ty, active ? C_TEXT : C_TEXT_DIM);
     }
 
     private void slider(Gfx g, int i, int mx, int my) {
         int[] r = rSl[i];
         int value = sliderValue(i);
-        boolean hover = in(r, mx, my);
-        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? C_ROW_HOVER : C_SUB_BG);
-        int filled = (int) (((value - SL_MIN[i]) / (double) (SL_MAX[i] - SL_MIN[i])) * (r[2] - 2));
-        g.fill(r[0] + 1, r[1] + r[3] - 3, r[0] + 1 + filled, r[1] + r[3] - 1, C_SLIDER);
-        int ty = r[1] + (r[3] - 8) / 2 - 1;
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], in(r, mx, my) ? C_SUB_HOVER : C_SUB);
+        g.fill(r[0], r[1], r[0] + 1, r[1] + r[3], C_ACCENT);
+        double frac = (value - SL_MIN[i]) / (double) (SL_MAX[i] - SL_MIN[i]);
+        int tx0 = r[0] + 7, tx1 = r[0] + r[2] - 5;
+        int filled = (int) (frac * (tx1 - tx0));
+        int ly = r[1] + r[3] - 4;
+        g.fill(tx0, ly, tx1, ly + 2, C_TRACK);
+        g.fill(tx0, ly, tx0 + filled, ly + 2, C_ACCENT);
+        g.fill(tx0 + filled - 1, ly - 1, tx0 + filled + 1, ly + 3, C_TEXT);
+        int ty = r[1] + 2;
         String v;
         if (i == 2) v = value + (value == 1 ? " glowstone" : " glowstones");
         else if (i == 4 || i == 5) v = value == 0 ? "auto" : "slot " + value;
@@ -553,21 +672,81 @@ public final class HubUi {
         else if (i == 11) v = value + " hp";
         else if (i == 16) v = value == 0 ? "OFF" : "slot " + value;
         else v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
-        g.text(trim(g, SL_NAME[i], r[2] - g.width(v) - 16), r[0] + 4, ty, C_TEXT);
-        g.text(v, r[0] + r[2] - 4 - g.width(v), ty, C_TEXT_DIM);
+        g.text(trim(g, SL_NAME[i], r[2] - g.width(v) - 18), r[0] + 7, ty, C_TEXT);
+        g.text(v, r[0] + r[2] - 5 - g.width(v), ty, C_TEXT_DIM);
     }
 
     private static String keyLabel(int code, boolean waiting) {
-        return waiting ? "[ ... ]" : "[" + Config.keyName(code) + "]";
+        return waiting ? "..." : Config.keyName(code);
     }
 
-    private void panel(Gfx g, int[] p, String title) {
-        g.fill(p[0], p[1], p[0] + p[2], p[1] + p[3], C_PANEL);
-        g.fill(p[0], p[1], p[0] + p[2], p[1] + HEAD_H, C_HEADER);
-        g.fill(p[0], p[1] + HEAD_H, p[0] + p[2], p[1] + HEAD_H + 1, C_DIV);
-        border(g, p[0], p[1], p[2], p[3], C_BORDER);
-        g.fill(p[0] + 6, p[1] + 6, p[0] + 12, p[1] + 12, C_ACCENT);
-        g.text(title, p[0] + 17, p[1] + (HEAD_H - 8) / 2, C_TITLE);
+    // ---- windows ----
+    private void drawCrystal(Gfx g, int mx, int my) {
+        window(g, W_CRYSTAL);
+        module(g, rFastCrystal, "Fast Crystal", Config.fastCrystal, true, true, open == 1, mx, my,
+                "Adjusts the delay between placing and hitting crystals.");
+        if (open == 1) {
+            slider(g, 0, mx, my);
+            slider(g, 1, mx, my);
+        }
+        module(g, rFastObsidian, "Fast Obsidian", Config.fastObsidian, true, false, false, mx, my,
+                "Places obsidian faster (uses the place delay).");
+        module(g, rAutoAnchor, "Auto Anchor", Config.autoAnchor, true, true, open == 2, mx, my,
+                "Charges and sets off the respawn anchor you look at.");
+        if (open == 2) {
+            for (int i = 2; i <= 5; i++) slider(g, i, mx, my);
+            setBool(g, rAnchorBack, "Swap back", Config.anchorSwapBack, mx, my, -1);
+        }
+        module(g, rAutoCrystal, "Auto Crystal", Config.autoCrystal, true, true, open == 7, mx, my,
+                "Places and breaks crystals around the nearest player.");
+        if (open == 7) {
+            for (int i = 9; i <= 11; i++) slider(g, i, mx, my);
+            chip(g, rAcPlace, "Place", Config.crystalPlace, mx, my);
+            chip(g, rAcBreak, "Break", Config.crystalBreak, mx, my);
+        }
+        module(g, rHopper, "Inventory Totem", Config.hopperTotem, true, true, open == 5, mx, my,
+                "Moves a totem into your offhand from the inventory.");
+        if (open == 5) {
+            slider(g, 7, mx, my);
+            slider(g, 16, mx, my);
+        }
+    }
+
+    private void drawPvp(Gfx g, int mx, int my) {
+        window(g, W_PVP);
+        module(g, rTrigger, "Triggerbot", Config.triggerbot, true, true, open == 4, mx, my,
+                "Attacks the entity under your crosshair.");
+        if (open == 4) {
+            setBool(g, rTrigPlayers, "Players only", Config.triggerPlayersOnly, mx, my, -1);
+            for (int i : TRIG_SL) slider(g, i, mx, my);
+        }
+        module(g, rHitbox, "Expand Hitbox", Config.hitbox, true, true, open == 6, mx, my,
+                "Enlarges the crosshair pick radius of other entities (client side).");
+        if (open == 6) slider(g, 8, mx, my);
+    }
+
+    private void drawKeys(Gfx g, int mx, int my) {
+        window(g, W_KEYS);
+        keyRow(g, rFreecam, "Freecam", keyLabel(Config.freecamKey, listening == 1), listening == 1, mx, my);
+        keyRow(g, rZoom, "Zoom", keyLabel(Config.zoomKey, listening == 2), listening == 2, mx, my);
+    }
+
+    private void drawMisc(Gfx g, int mx, int my) {
+        window(g, W_MISC);
+        module(g, rFastExp, "Fast EXP", Config.fastExp, true, false, false, mx, my,
+                "Removes the throw cooldown of experience bottles.");
+        module(g, rChestEsp, "Chest ESP", Config.chestEsp, true, false, false, mx, my,
+                "Highlights chests through walls.");
+        module(g, rBlockEsp, "Block ESP", Config.blockEsp, true, true, open == 3, mx, my,
+                "Highlights the blocks picked in its settings.");
+        if (open == 3) {
+            for (int i = 0; i < BlockEspList.ALL.length; i++) {
+                BlockEspList.Entry e = BlockEspList.ALL[i];
+                setBool(g, rBlocks[i], e.label(), BlockEspList.isOn(e.key()), mx, my, e.color());
+            }
+        }
+        module(g, rMouseTweaks, "Mouse Tweaks", Config.mouseTweaks, MouseTweaksToggle.available(), false, false, mx, my,
+                "Turns the bundled Mouse Tweaks mod on or off.");
     }
 
     // ---- scrolling ----
@@ -589,82 +768,58 @@ public final class HubUi {
 
     public void render(Gfx g, int mx, int my, int sw, int sh) {
         hookScroll(GLFW.glfwGetCurrentContext());
-        lastRender = System.nanoTime();
+        long now = System.nanoTime();
+        lastRender = now;
+        frameDt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1_000_000_000f);
+        lastFrame = now;
         if (scrollAcc != 0) {
             scroll -= (int) Math.round(scrollAcc * 24);
             scrollAcc = 0;
         }
         layout(sw, sh);
-        poll(mx, my);
-        layout(sw, sh); // re-layout in case a right click opened / closed a settings list
+        poll(mx, my, sh);
+        layout(sw, sh); // re-layout in case a click moved a window or opened / closed a settings list
 
         g.gradient(0, 0, sw, sh, C_BG_TOP, C_BG_BOTTOM);
 
-        // ---- CRYSTAL ----
-        panel(g, pCrystal, "CRYSTAL");
-        toggle(g, rFastCrystal, "Fast Crystal", Config.fastCrystal, true, mx, my);
-        if (open == 1) {
-            slider(g, 0, mx, my);
-            slider(g, 1, mx, my);
-        }
-        toggle(g, rFastObsidian, "Fast Obsidian", Config.fastObsidian, true, mx, my);
-        toggle(g, rAutoAnchor, "Auto Anchor", Config.autoAnchor, true, mx, my);
-        if (open == 2) {
-            for (int i = 2; i <= 5; i++) slider(g, i, mx, my);
-            toggle(g, rAnchorBack, "Swap back", Config.anchorSwapBack, true, mx, my);
-        }
-        toggle(g, rAutoCrystal, "Auto Crystal", Config.autoCrystal, true, mx, my);
-        if (open == 7) {
-            for (int i = 9; i <= 11; i++) slider(g, i, mx, my);
-            chip(g, rAcPlace, "Place", Config.crystalPlace, mx, my);
-            chip(g, rAcBreak, "Break", Config.crystalBreak, mx, my);
-        }
-        toggle(g, rHopper, "Inventory Totem", Config.hopperTotem, true, mx, my);
-        if (open == 5) {
-            slider(g, 7, mx, my);
-            slider(g, 16, mx, my);
-        }
-
-        // ---- PVP ----
-        panel(g, pPvp, "PVP");
-        toggle(g, rTrigger, "Triggerbot", Config.triggerbot, true, mx, my);
-        if (open == 4) {
-            toggle(g, rTrigPlayers, "Players only", Config.triggerPlayersOnly, true, mx, my);
-            for (int i : TRIG_SL) slider(g, i, mx, my);
-        }
-        toggle(g, rHitbox, "Expand Hitbox", Config.hitbox, true, mx, my);
-        if (open == 6) slider(g, 8, mx, my);
-
-        // ---- KEYS ----
-        panel(g, pKeys, "KEYS");
-        keyRow(g, rFreecam, "Freecam", keyLabel(Config.freecamKey, listening == 1), listening == 1, mx, my);
-        keyRow(g, rZoom, "Zoom", keyLabel(Config.zoomKey, listening == 2), listening == 2, mx, my);
-
-        // ---- MISC ----
-        panel(g, pMisc, "MISC");
-        toggle(g, rFastExp, "Fast EXP", Config.fastExp, true, mx, my);
-        toggle(g, rChestEsp, "Chest ESP", Config.chestEsp, true, mx, my);
-        toggle(g, rBlockEsp, "Block ESP", Config.blockEsp, true, mx, my);
-        if (open == 3) {
-            for (int i = 0; i < BlockEspList.ALL.length; i++) {
-                BlockEspList.Entry e = BlockEspList.ALL[i];
-                toggle(g, rBlocks[i], e.label(), BlockEspList.isOn(e.key()), true, mx, my, e.color());
+        tip = null;
+        int top = topWindowAt(mx, my);
+        for (int i = 0; i < Z.length; i++) {
+            int w = Z[i];
+            // only the window under the mouse reacts to hover
+            int hx = w == top ? mx : -10000;
+            int hy = w == top ? my : -10000;
+            switch (w) {
+                case W_CRYSTAL -> drawCrystal(g, hx, hy);
+                case W_PVP -> drawPvp(g, hx, hy);
+                case W_KEYS -> drawKeys(g, hx, hy);
+                default -> drawMisc(g, hx, hy);
             }
         }
-        toggle(g, rMouseTweaks, "Mouse Tweaks", Config.mouseTweaks, MouseTweaksToggle.available(), mx, my);
 
-        // hint line under the panels
-        String hint = listening != 0 ? "Press a key  (Esc = cancel, Del = none)" : "Right-click a module for settings   |   Esc = close";
-        g.text(hint, sw / 2 - g.width(hint) / 2, hintY + 2, listening != 0 ? C_ACCENT : C_TEXT_DIM);
+        // hint line at the bottom
+        String hint = listening != 0 ? "Press a key  (Esc = cancel, Del = none)"
+                : "Drag a header to move  |  Right-click a module for settings  |  Esc = close";
+        g.text(hint, sw / 2 - g.width(hint) / 2, sh - 12, listening != 0 ? C_ACCENT : C_TEXT_DIM);
 
-        // scrollbar (only when the Hub is taller than the screen)
+        // module description tooltip
+        if (tip != null && winDrag < 0 && dragging < 0) {
+            int tw = g.width(tip) + 8;
+            int tx = Math.max(2, Math.min(mx + 8, sw - tw - 2));
+            int ty = my + 12 + 13 > sh ? my - 18 : my + 12;
+            g.fill(tx, ty, tx + tw, ty + 13, C_TIP_BG);
+            border(g, tx, ty, tw, 13, C_ACCENT);
+            g.text(tip, tx + 4, ty + 3, C_TEXT);
+        }
+
+        // scrollbar (only when the windows reach below the screen)
         if (maxScroll > 0) {
             int trackH = sh - 8;
-            int thumbH = Math.max(16, (int) (trackH * (double) trackH / contentH));
+            int thumbH = Math.max(16, (int) (trackH * (double) trackH / bottomY));
             int thumbY = 4 + (int) ((trackH - thumbH) * (scroll / (double) maxScroll));
             int bx = sw - 5;
-            g.fill(bx, 4, bx + 3, 4 + trackH, C_DIV);
-            g.fill(bx, thumbY, bx + 3, thumbY + thumbH, C_SLIDER);
+            g.fill(bx, 4, bx + 3, 4 + trackH, C_TRACK);
+            g.fill(bx, thumbY, bx + 3, thumbY + thumbH, C_ACCENT);
         }
     }
 }
