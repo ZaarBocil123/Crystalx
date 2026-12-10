@@ -60,16 +60,20 @@ public final class HubUi {
     private final int[] rBlockEsp = new int[4];
     private final int[] rAnchorBack = new int[4];
     private final int[][] rBlocks = new int[BlockEspList.ALL.length][4];
-    // sliders: 0 place, 1 hit, 2 anchor charges, 3 anchor delay, 4 glow slot, 5 explode slot, 6 trigger charge, 7 mace fall, 8 hitbox size
+    // sliders: 0 place, 1 hit, 2 anchor charges, 3 anchor delay, 4 glow slot, 5 explode slot, 6 trigger charge, 7 hopper delay, 8 hitbox size, 9 crystal range, 10 crystal delay, 11 crystal max self dmg
     private static final String[] SL_NAME = {"Place delay", "Hit delay", "Charges", "Step delay", "Glowstone slot", "Explode slot",
-            "Min charge", "Min fall", "Hitbox size"};
-    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0, 0, 2, 1};
-    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9, 10, 10, 10};
-    private final int[][] rSl = new int[9][4];
+            "Min charge", "Totem delay", "Hitbox size", "Range", "Delay", "Max self dmg"};
+    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0, 0, 0, 1, 3, 0, 2};
+    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9, 10, 10, 10, 5, 10, 20};
+    private final int[][] rSl = new int[12][4];
     private final int[] rTrigger = new int[4];
     private final int[] rTrigPlayers = new int[4];
-    private final int[] rAutoMace = new int[4];
-    private final int[] rMaceBack = new int[4];
+    private final int[] rHopper = new int[4];
+    private final int[] rAutoCrystal = new int[4];
+    private final int[] rAcPlace = new int[4];
+    private final int[] rAcBreak = new int[4];
+    private final int[][] rTw = new int[5][4];
+    private static final String[] TW_NAME = {"Swords", "Axes", "Mace", "Trident", "Other / fists"};
     private final int[] rHitbox = new int[4];
     private final int[] rFastExp = new int[4];
     private final int[] rChestEsp = new int[4];
@@ -80,7 +84,7 @@ public final class HubUi {
     private int px, py, panelH, yCrystal, yPvp, yMisc, yKeys;
     private int scroll = 0, maxScroll = 0;
 
-    /** Which sub-panel is expanded (right-click a toggle): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Auto Mace, 6 Hitbox. */
+    /** Which sub-panel is expanded (right-click a toggle): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Hopper Totem, 6 Hitbox, 7 Auto Crystal. */
     private int open = 0;
     // 0 = idle, 1 = waiting for Freecam key, 2 = waiting for Zoom key
     private int listening = 0;
@@ -107,11 +111,11 @@ public final class HubUi {
     }
 
     private int crystalRows() {
-        return 3 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0);
+        return 5 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0) + (open == 5 ? 1 : 0) + (open == 7 ? 5 : 0);
     }
 
     private int pvpRows() {
-        return 3 + (open == 4 ? 2 : 0) + (open == 5 ? 2 : 0) + (open == 6 ? 1 : 0);
+        return 2 + (open == 4 ? 7 : 0) + (open == 6 ? 1 : 0);
     }
 
     private int miscRows() {
@@ -143,7 +147,9 @@ public final class HubUi {
         for (int[] r : rSl) hide(r);
         hide(rAnchorBack);
         hide(rTrigPlayers);
-        hide(rMaceBack);
+        hide(rAcPlace);
+        hide(rAcBreak);
+        for (int[] r : rTw) hide(r);
         for (int[] r : rBlocks) hide(r);
 
         // CRYSTAL
@@ -168,6 +174,24 @@ public final class HubUi {
             set(rAnchorBack, x, y, w, BTN_H);
             y += ROW;
         }
+        set(rAutoCrystal, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 7) {
+            for (int i = 9; i <= 11; i++) {
+                set(rSl[i], x, y, w, BTN_H);
+                y += ROW;
+            }
+            int half = (w - 4) / 2;
+            set(rAcPlace, x, y, half, BTN_H);
+            set(rAcBreak, x + half + 4, y, half, BTN_H);
+            y += ROW;
+        }
+        set(rHopper, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 5) {
+            set(rSl[7], x, y, w, BTN_H);
+            y += ROW;
+        }
         y += GAP;
 
         // PVP
@@ -179,13 +203,10 @@ public final class HubUi {
             set(rTrigPlayers, x, y, w, BTN_H);
             set(rSl[6], x, y + ROW, w, BTN_H);
             y += ROW * 2;
-        }
-        set(rAutoMace, x, y, w, BTN_H);
-        y += ROW;
-        if (open == 5) {
-            set(rSl[7], x, y, w, BTN_H);
-            set(rMaceBack, x, y + ROW, w, BTN_H);
-            y += ROW * 2;
+            for (int i = 0; i < rTw.length; i++) {
+                set(rTw[i], x, y, w, BTN_H);
+                y += ROW;
+            }
         }
         set(rHitbox, x, y, w, BTN_H);
         y += ROW;
@@ -262,8 +283,11 @@ public final class HubUi {
             case 4 -> Config.anchorGlowSlot;
             case 5 -> Config.anchorBoomSlot;
             case 6 -> Config.triggerCharge;
-            case 7 -> Config.maceFall;
-            default -> Config.hitboxSize;
+            case 7 -> Config.hopperDelay;
+            case 8 -> Config.hitboxSize;
+            case 9 -> Config.crystalRange;
+            case 10 -> Config.crystalDelay;
+            default -> Config.crystalMaxSelf;
         };
     }
 
@@ -279,8 +303,11 @@ public final class HubUi {
             case 4 -> Config.anchorGlowSlot = v;
             case 5 -> Config.anchorBoomSlot = v;
             case 6 -> Config.triggerCharge = v;
-            case 7 -> Config.maceFall = v;
-            default -> Config.hitboxSize = v;
+            case 7 -> Config.hopperDelay = v;
+            case 8 -> Config.hitboxSize = v;
+            case 9 -> Config.crystalRange = v;
+            case 10 -> Config.crystalDelay = v;
+            default -> Config.crystalMaxSelf = v;
         }
     }
 
@@ -314,11 +341,19 @@ public final class HubUi {
         } else if (open == 4 && in(rTrigPlayers, mx, my)) {
             Config.triggerPlayersOnly = !Config.triggerPlayersOnly;
             toggleAfter(null);
-        } else if (in(rAutoMace, mx, my)) {
-            Config.autoMace = !Config.autoMace;
+        } else if (in(rAutoCrystal, mx, my)) {
+            Config.autoCrystal = !Config.autoCrystal;
             toggleAfter(null);
-        } else if (open == 5 && in(rMaceBack, mx, my)) {
-            Config.maceSwapBack = !Config.maceSwapBack;
+        } else if (open == 7 && in(rAcPlace, mx, my)) {
+            Config.crystalPlace = !Config.crystalPlace;
+            toggleAfter(null);
+        } else if (open == 7 && in(rAcBreak, mx, my)) {
+            Config.crystalBreak = !Config.crystalBreak;
+            toggleAfter(null);
+        } else if (in(rHopper, mx, my)) {
+            Config.hopperTotem = !Config.hopperTotem;
+            toggleAfter(null);
+        } else if (open == 4 && clickWeapon(mx, my)) {
             toggleAfter(null);
         } else if (in(rHitbox, mx, my)) {
             Config.hitbox = !Config.hitbox;
@@ -350,13 +385,39 @@ public final class HubUi {
         }
     }
 
+    private boolean clickWeapon(int mx, int my) {
+        for (int i = 0; i < rTw.length; i++) {
+            if (!in(rTw[i], mx, my)) continue;
+            switch (i) {
+                case 0 -> Config.triggerSword = !Config.triggerSword;
+                case 1 -> Config.triggerAxe = !Config.triggerAxe;
+                case 2 -> Config.triggerMace = !Config.triggerMace;
+                case 3 -> Config.triggerTrident = !Config.triggerTrident;
+                default -> Config.triggerOther = !Config.triggerOther;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean weaponOn(int i) {
+        return switch (i) {
+            case 0 -> Config.triggerSword;
+            case 1 -> Config.triggerAxe;
+            case 2 -> Config.triggerMace;
+            case 3 -> Config.triggerTrident;
+            default -> Config.triggerOther;
+        };
+    }
+
     private void onRightClick(int mx, int my) {
         int target = 0;
         if (in(rFastCrystal, mx, my)) target = 1;
         else if (in(rAutoAnchor, mx, my)) target = 2;
         else if (in(rBlockEsp, mx, my)) target = 3;
         else if (in(rTrigger, mx, my)) target = 4;
-        else if (in(rAutoMace, mx, my)) target = 5;
+        else if (in(rHopper, mx, my)) target = 5;
+        else if (in(rAutoCrystal, mx, my)) target = 7;
         else if (in(rHitbox, mx, my)) target = 6;
         if (target != 0) {
             open = open == target ? 0 : target;
@@ -462,8 +523,10 @@ public final class HubUi {
         if (i == 2) v = value + (value == 1 ? " glowstone" : " glowstones");
         else if (i == 4 || i == 5) v = value == 0 ? "auto" : "slot " + value;
         else if (i == 6) v = value == 0 ? "any" : value * 10 + "%";
-        else if (i == 7) v = value + " blocks";
+        else if (i == 7 || i == 10) v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
         else if (i == 8) v = "+" + (value / 10) + "." + (value % 10) + " blocks";
+        else if (i == 9) v = value + " blocks";
+        else if (i == 11) v = value + " hp";
         else v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
         g.text(v, r[0] + r[2] - 6 - g.width(v), ty, C_TEXT);
     }
@@ -527,17 +590,21 @@ public final class HubUi {
             for (int i = 2; i <= 5; i++) slider(g, i, mx, my);
             toggle(g, rAnchorBack, "Swap back", Config.anchorSwapBack, true, mx, my);
         }
+        toggle(g, rAutoCrystal, "Auto Crystal", Config.autoCrystal, true, mx, my);
+        if (open == 7) {
+            for (int i = 9; i <= 11; i++) slider(g, i, mx, my);
+            toggle(g, rAcPlace, "Place", Config.crystalPlace, true, mx, my);
+            toggle(g, rAcBreak, "Break", Config.crystalBreak, true, mx, my);
+        }
+        toggle(g, rHopper, "Hopper Totem", Config.hopperTotem, true, mx, my);
+        if (open == 5) slider(g, 7, mx, my);
 
         section(g, "PVP  (right-click: settings)", yPvp);
         toggle(g, rTrigger, "Triggerbot", Config.triggerbot, true, mx, my);
         if (open == 4) {
             toggle(g, rTrigPlayers, "Players only", Config.triggerPlayersOnly, true, mx, my);
             slider(g, 6, mx, my);
-        }
-        toggle(g, rAutoMace, "Auto Mace", Config.autoMace, true, mx, my);
-        if (open == 5) {
-            slider(g, 7, mx, my);
-            toggle(g, rMaceBack, "Swap back", Config.maceSwapBack, true, mx, my);
+            for (int i = 0; i < rTw.length; i++) toggle(g, rTw[i], TW_NAME[i], weaponOn(i), true, mx, my);
         }
         toggle(g, rHitbox, "Expand Hitbox", Config.hitbox, true, mx, my);
         if (open == 6) slider(g, 8, mx, my);

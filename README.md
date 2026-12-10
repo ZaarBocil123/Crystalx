@@ -33,8 +33,12 @@ Build one version: `cd mc-26.2 && gradle build` (needs the Java version from the
 
 The Hub scrolls with the mouse wheel when it is taller than the screen (a thin scrollbar shows on the right, and it stops at the top / bottom).
 
-PVP toggles (right-click one for its settings):
+CRYSTAL section (right-click a toggle for its settings):
 
-- **Triggerbot**: attacks the living entity under your crosshair. Settings: Players only, Min charge (0-100%).
-- **Auto Mace**: while you fall further than Min fall, the mace is taken out of your hotbar and hits what you look at once charged; swaps back when you stop falling.
+- **Auto Crystal**: breaks and places end crystals around the nearest player (within 12 blocks). It only uses obsidian / bedrock, estimates the damage to the target and to you (no armor, full exposure, so it is pessimistic) and skips anything above **Max self dmg**. Settings: Range (3-5), Delay (ticks), Max self dmg, Place / Break toggles. To place you must hold end crystals in the main hand or offhand.
+- **Hopper Totem**: when your offhand has no totem it moves one from your inventory / hotbar into the offhand. Setting: Totem delay (ticks after a totem is used).
+
+PVP section:
+
+- **Triggerbot**: attacks the living entity under your crosshair. Settings: Players only, Min charge, and which weapon you must be holding for it to fire (Swords, Axes, Mace, Trident, Other / fists).
 - **Expand Hitbox**: makes other living entities easier to hit by adding up to 1.0 block to their pick radius. This only changes your client-side crosshair raytrace; the server still checks the real hitbox and reach.

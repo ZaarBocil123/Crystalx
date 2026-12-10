@@ -24,9 +24,20 @@ public final class Config {
     public static boolean triggerbot = false;
     public static boolean triggerPlayersOnly = true;
     public static int triggerCharge = 9;   // minimum attack charge in tenths (0-10 = 0%-100%)
-    public static boolean autoMace = false;
-    public static int maceFall = 3;        // blocks you must have fallen before the mace is taken out (2-10)
-    public static boolean maceSwapBack = true;
+    // weapons the Triggerbot is allowed to hit with (what you hold in your main hand)
+    public static boolean triggerSword = true;
+    public static boolean triggerAxe = true;
+    public static boolean triggerMace = true;
+    public static boolean triggerTrident = true;
+    public static boolean triggerOther = false; // fists / any other item
+    public static boolean hopperTotem = false;
+    public static int hopperDelay = 0;     // ticks to wait before a new totem is moved to the offhand (0-10)
+    public static boolean autoCrystal = false;
+    public static int crystalRange = 4;    // blocks (3-5)
+    public static int crystalDelay = 2;    // ticks between actions (0-10)
+    public static int crystalMaxSelf = 8;  // max estimated damage to you (2-20, half hearts)
+    public static boolean crystalPlace = true;
+    public static boolean crystalBreak = true;
     public static boolean hitbox = false;
     public static int hitboxSize = 3;      // extra hitbox size in tenths of a block (1-10)
 
@@ -70,9 +81,19 @@ public final class Config {
             triggerbot = Boolean.parseBoolean(p.getProperty("triggerbot", "false"));
             triggerPlayersOnly = Boolean.parseBoolean(p.getProperty("triggerPlayersOnly", "true"));
             triggerCharge = clamp(parse(p.getProperty("triggerCharge"), 9), 0, 10);
-            autoMace = Boolean.parseBoolean(p.getProperty("autoMace", "false"));
-            maceFall = clamp(parse(p.getProperty("maceFall"), 3), 2, 10);
-            maceSwapBack = Boolean.parseBoolean(p.getProperty("maceSwapBack", "true"));
+            triggerSword = Boolean.parseBoolean(p.getProperty("triggerSword", "true"));
+            triggerAxe = Boolean.parseBoolean(p.getProperty("triggerAxe", "true"));
+            triggerMace = Boolean.parseBoolean(p.getProperty("triggerMace", "true"));
+            triggerTrident = Boolean.parseBoolean(p.getProperty("triggerTrident", "true"));
+            triggerOther = Boolean.parseBoolean(p.getProperty("triggerOther", "false"));
+            hopperTotem = Boolean.parseBoolean(p.getProperty("hopperTotem", "false"));
+            hopperDelay = clamp(parse(p.getProperty("hopperDelay"), 0), 0, 10);
+            autoCrystal = Boolean.parseBoolean(p.getProperty("autoCrystal", "false"));
+            crystalRange = clamp(parse(p.getProperty("crystalRange"), 4), 3, 5);
+            crystalDelay = clamp(parse(p.getProperty("crystalDelay"), 2), 0, 10);
+            crystalMaxSelf = clamp(parse(p.getProperty("crystalMaxSelf"), 8), 2, 20);
+            crystalPlace = Boolean.parseBoolean(p.getProperty("crystalPlace", "true"));
+            crystalBreak = Boolean.parseBoolean(p.getProperty("crystalBreak", "true"));
             hitbox = Boolean.parseBoolean(p.getProperty("hitbox", "false"));
             hitboxSize = clamp(parse(p.getProperty("hitboxSize"), 3), 1, 10);
             autoAnchor = Boolean.parseBoolean(p.getProperty("autoAnchor", "false"));
@@ -101,9 +122,19 @@ public final class Config {
         p.setProperty("triggerbot", Boolean.toString(triggerbot));
         p.setProperty("triggerPlayersOnly", Boolean.toString(triggerPlayersOnly));
         p.setProperty("triggerCharge", Integer.toString(triggerCharge));
-        p.setProperty("autoMace", Boolean.toString(autoMace));
-        p.setProperty("maceFall", Integer.toString(maceFall));
-        p.setProperty("maceSwapBack", Boolean.toString(maceSwapBack));
+        p.setProperty("triggerSword", Boolean.toString(triggerSword));
+        p.setProperty("triggerAxe", Boolean.toString(triggerAxe));
+        p.setProperty("triggerMace", Boolean.toString(triggerMace));
+        p.setProperty("triggerTrident", Boolean.toString(triggerTrident));
+        p.setProperty("triggerOther", Boolean.toString(triggerOther));
+        p.setProperty("hopperTotem", Boolean.toString(hopperTotem));
+        p.setProperty("hopperDelay", Integer.toString(hopperDelay));
+        p.setProperty("autoCrystal", Boolean.toString(autoCrystal));
+        p.setProperty("crystalRange", Integer.toString(crystalRange));
+        p.setProperty("crystalDelay", Integer.toString(crystalDelay));
+        p.setProperty("crystalMaxSelf", Integer.toString(crystalMaxSelf));
+        p.setProperty("crystalPlace", Boolean.toString(crystalPlace));
+        p.setProperty("crystalBreak", Boolean.toString(crystalBreak));
         p.setProperty("hitbox", Boolean.toString(hitbox));
         p.setProperty("hitboxSize", Integer.toString(hitboxSize));
         p.setProperty("autoAnchor", Boolean.toString(autoAnchor));

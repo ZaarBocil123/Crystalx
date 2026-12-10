@@ -17,7 +17,13 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.phys.AABB;
+import java.util.Set;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
@@ -119,8 +125,8 @@ public class NastaroptiClient implements ClientModInitializer {
         if (Config.autoAnchor) autoAnchorTick(c, c.screen == null);
         else if (anchorPrevSlot >= 0) anchorReset(c);
         if (Config.triggerbot) triggerbotTick(c, c.screen == null);
-        if (Config.autoMace) autoMaceTick(c, c.screen == null);
-        else if (macePrev >= 0) maceRestore(c);
+        if (Config.autoCrystal) autoCrystalTick(c, c.screen == null);
+        if (Config.hopperTotem) hopperTotemTick(c, c.screen == null);
         if (Config.fastCrystal) fastCrystalTick(c);
         if (Config.fastExp) fastExpTick(c);
         if (Config.fastObsidian) fastObsidianTick(c);
@@ -271,8 +277,7 @@ public class NastaroptiClient implements ClientModInitializer {
         scanTimer = 0;
     }
 
-    // ---- pvp: expand hitbox / triggerbot / auto mace ----
-    private static int macePrev = -1;
+    // ---- pvp: expand hitbox / triggerbot ----
 
     /** Called from EntityMixin: extra pick radius (client side raytrace only) for living entities other than you. */
     public static float hitboxExpand(Entity e) {
@@ -298,43 +303,152 @@ public class NastaroptiClient implements ClientModInitializer {
 
     private static void triggerbotTick(Minecraft c, boolean noScreen) {
         if (!noScreen || c.player.isUsingItem()) return;
+        if (!weaponAllowed(c.player.getMainHandItem())) return;
         Entity t = crosshairLiving(c, Config.triggerPlayersOnly);
         if (t == null) return;
         if (c.player.getAttackStrengthScale(0.5f) < Config.triggerCharge / 10f) return;
         attackEntity(c, t);
     }
 
-    private static void maceRestore(Minecraft c) {
-        if (macePrev >= 0 && Config.maceSwapBack && c.player != null) {
-            c.player.getInventory().setSelectedSlot(macePrev);
-        }
-        macePrev = -1;
+    // ---- weapon filter for the triggerbot ----
+    private static final Set<Item> SWORDS = Set.of(Items.WOODEN_SWORD, Items.STONE_SWORD, Items.IRON_SWORD,
+            Items.GOLDEN_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
+    private static final Set<Item> AXES = Set.of(Items.WOODEN_AXE, Items.STONE_AXE, Items.IRON_AXE,
+            Items.GOLDEN_AXE, Items.DIAMOND_AXE, Items.NETHERITE_AXE);
+
+    private static boolean weaponAllowed(ItemStack stack) {
+        Item it = stack.getItem();
+        if (SWORDS.contains(it)) return Config.triggerSword;
+        if (AXES.contains(it)) return Config.triggerAxe;
+        if (it == Items.MACE) return Config.triggerMace;
+        if (it == Items.TRIDENT) return Config.triggerTrident;
+        return Config.triggerOther;
     }
 
-    // While you fall further than "Min fall" the mace is taken out (so its cooldown charges), and it hits whatever
-    // living entity you are looking at once charged. Swaps back when you stop falling.
-    private static void autoMaceTick(Minecraft c, boolean noScreen) {
-        if (!noScreen || (double) c.player.fallDistance < Config.maceFall) {
-            if (macePrev >= 0) maceRestore(c);
+    // ---- hopper totem: keeps a totem in your offhand ----
+    private static int hopperTimer = 0;
+
+    private static void hopperTotemTick(Minecraft c, boolean noScreen) {
+        if (!noScreen) return;
+        if (c.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+            hopperTimer = Config.hopperDelay;
+            return;
+        }
+        if (hopperTimer > 0) {
+            hopperTimer--;
             return;
         }
         Inventory inv = c.player.getInventory();
-        int slot = -1;
-        for (int i = 0; i < 9; i++) {
-            if (inv.getItem(i).is(Items.MACE)) {
-                slot = i;
-                break;
+        int found = -1;
+        for (int i = 9; i < 36 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
+        for (int i = 0; i < 9 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
+        if (found < 0) return;
+        int menuSlot = found < 9 ? 36 + found : found; // slot numbering of the player inventory menu
+        c.gameMode.handleInventoryMouseClick(c.player.inventoryMenu.containerId, menuSlot, 40, ClickType.SWAP, c.player);
+        hopperTimer = Config.hopperDelay;
+    }
+
+    // ---- auto crystal ----
+    // Rough explosion damage (power 6, no armor, full exposure) so it errs on the side of "this would hurt".
+    private static float explosionDamage(double x, double y, double z, Entity e) {
+        double dx = x - e.getX(), dy = y - (e.getY() + 0.9), dz = z - e.getZ();
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > 12.0) return 0f;
+        double impact = 1.0 - d / 12.0;
+        return (float) ((impact * impact + impact) / 2.0 * 7.0 * 12.0 + 1.0);
+    }
+
+    private static Player crystalTarget(Minecraft c) {
+        Player best = null;
+        double bestD = 144.0;
+        for (Player p : c.level.players()) {
+            if (p == c.player || !p.isAlive() || p.isSpectator()) continue;
+            double d = c.player.distanceToSqr(p);
+            if (d < bestD) {
+                bestD = d;
+                best = p;
             }
         }
-        if (slot < 0) return;
-        if (inv.getSelectedSlot() != slot) {
-            if (macePrev < 0) macePrev = inv.getSelectedSlot();
-            inv.setSelectedSlot(slot);
+        return best;
+    }
+
+    private static int crystalTimer = 0;
+
+    private static void autoCrystalTick(Minecraft c, boolean noScreen) {
+        if (!noScreen) return;
+        if (crystalTimer > 0) {
+            crystalTimer--;
             return;
         }
-        Entity t = crosshairLiving(c, false);
-        if (t == null || c.player.getAttackStrengthScale(0.5f) < 0.9f) return;
-        attackEntity(c, t);
+        Player target = crystalTarget(c);
+        if (target == null) return;
+        float myHp = c.player.getHealth() + c.player.getAbsorptionAmount();
+        double range = Config.crystalRange;
+        Vec3 eye = c.player.getEyePosition();
+
+        // break the best crystal in range
+        if (Config.crystalBreak) {
+            AABB box = new AABB(eye.x - range, eye.y - range, eye.z - range, eye.x + range, eye.y + range, eye.z + range);
+            EndCrystal best = null;
+            float bestScore = -1e9f;
+            for (EndCrystal cr : c.level.getEntitiesOfClass(EndCrystal.class, box)) {
+                if (!cr.isAlive() || c.player.distanceTo(cr) > range) continue;
+                float self = explosionDamage(cr.getX(), cr.getY(), cr.getZ(), c.player);
+                float tgt = explosionDamage(cr.getX(), cr.getY(), cr.getZ(), target);
+                if (self > Config.crystalMaxSelf || self >= myHp - 1f || tgt < 4f) continue;
+                if (tgt - self > bestScore) {
+                    bestScore = tgt - self;
+                    best = cr;
+                }
+            }
+            if (best != null) {
+                Entity t = best;
+                attackEntity(c, t);
+                crystalTimer = Config.crystalDelay;
+                return;
+            }
+        }
+
+        // place a crystal on the best obsidian / bedrock block in range
+        if (Config.crystalPlace) {
+            InteractionHand hand;
+            if (c.player.getOffhandItem().is(Items.END_CRYSTAL)) hand = InteractionHand.OFF_HAND;
+            else if (c.player.getMainHandItem().is(Items.END_CRYSTAL)) hand = InteractionHand.MAIN_HAND;
+            else return;
+            BlockPos base = c.player.blockPosition();
+            int r = (int) Math.ceil(range);
+            BlockPos bestPos = null;
+            float bestScore = -1e9f;
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dy = -r; dy <= r; dy++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        if (dx * dx + dy * dy + dz * dz > range * range) continue;
+                        BlockPos bp = base.offset(dx, dy, dz);
+                        BlockState st = c.level.getBlockState(bp);
+                        if (!(st.is(Blocks.OBSIDIAN) || st.is(Blocks.BEDROCK))) continue;
+                        BlockPos a1 = bp.above();
+                        BlockPos a2 = a1.above();
+                        if (!c.level.getBlockState(a1).isAir() || !c.level.getBlockState(a2).isAir()) continue;
+                        double cx = a1.getX() + 0.5, cy = a1.getY(), cz = a1.getZ() + 0.5;
+                        float self = explosionDamage(cx, cy, cz, c.player);
+                        float tgt = explosionDamage(cx, cy, cz, target);
+                        if (self > Config.crystalMaxSelf || self >= myHp - 1f || tgt < 4f) continue;
+                        if (tgt - self <= bestScore) continue;
+                        AABB cb = new AABB(a1.getX(), a1.getY(), a1.getZ(), a1.getX() + 1, a1.getY() + 2, a1.getZ() + 1);
+                        if (!c.level.getEntities((Entity) null, cb).isEmpty()) continue;
+                        bestScore = tgt - self;
+                        bestPos = bp;
+                    }
+                }
+            }
+            if (bestPos != null) {
+                BlockHitResult hr = new BlockHitResult(new Vec3(bestPos.getX() + 0.5, bestPos.getY() + 1.0, bestPos.getZ() + 0.5),
+                        Direction.UP, bestPos, false);
+                c.gameMode.useItemOn(c.player, hand, hr);
+                c.player.swing(hand);
+                crystalTimer = Config.crystalDelay;
+            }
+        }
     }
 
     // ---- auto anchor (macro) ----
