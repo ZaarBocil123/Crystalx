@@ -21,7 +21,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.phys.AABB;
 import java.util.Set;
 import net.minecraft.world.level.block.Block;
@@ -344,7 +344,7 @@ public class NastaroptiClient implements ClientModInitializer {
         for (int i = 0; i < 9 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
         if (found < 0) return;
         int menuSlot = found < 9 ? 36 + found : found; // slot numbering of the player inventory menu
-        c.gameMode.handleInventoryMouseClick(c.player.inventoryMenu.containerId, menuSlot, 40, ClickType.SWAP, c.player);
+        c.gameMode.handleContainerInput(c.player.inventoryMenu.containerId, menuSlot, 40, ContainerInput.SWAP, c.player);
         hopperTimer = Config.hopperDelay;
     }
 
@@ -423,7 +423,7 @@ public class NastaroptiClient implements ClientModInitializer {
                 for (int dy = -r; dy <= r; dy++) {
                     for (int dz = -r; dz <= r; dz++) {
                         if (dx * dx + dy * dy + dz * dz > range * range) continue;
-                        BlockPos bp = base.offset(dx, dy, dz);
+                        BlockPos bp = new BlockPos(base.getX() + dx, base.getY() + dy, base.getZ() + dz);
                         BlockState st = c.level.getBlockState(bp);
                         if (!(st.is(Blocks.OBSIDIAN) || st.is(Blocks.BEDROCK))) continue;
                         BlockPos a1 = bp.above();

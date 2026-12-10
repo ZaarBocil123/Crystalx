@@ -423,7 +423,7 @@ public class NastaroptiClient implements ClientModInitializer {
                 for (int dy = -r; dy <= r; dy++) {
                     for (int dz = -r; dz <= r; dz++) {
                         if (dx * dx + dy * dy + dz * dz > range * range) continue;
-                        BlockPos bp = base.offset(dx, dy, dz);
+                        BlockPos bp = new BlockPos(base.getX() + dx, base.getY() + dy, base.getZ() + dz);
                         BlockState st = c.level.getBlockState(bp);
                         if (!(st.is(Blocks.OBSIDIAN) || st.is(Blocks.BEDROCK))) continue;
                         BlockPos a1 = bp.above();
