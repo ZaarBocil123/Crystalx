@@ -47,6 +47,7 @@ public class NastaroptiClient implements ClientModInitializer {
     private static boolean hubWasDown = false;
     private static boolean freecamWasDown = false;
     private static int mtTimer = 0;
+    private static boolean mouseTweaksWasDown = false;
     private static boolean fastCrystalWasDown = false;
     private static boolean fastExpWasDown = false;
     private static boolean chestEspWasDown = false;
@@ -121,6 +122,15 @@ public class NastaroptiClient implements ClientModInitializer {
             msg(c, "Chest ESP", Config.chestEsp);
         }
         chestEspWasDown = ceDown;
+
+        boolean mtDown = c.gui.screen() == null && isDown(win, Config.mouseTweaksKey);
+        if (mtDown && !mouseTweaksWasDown && MouseTweaksToggle.available()) {
+            Config.mouseTweaks = !Config.mouseTweaks;
+            Config.save();
+            MouseTweaksToggle.apply();
+            msg(c, "Mouse Tweaks", Config.mouseTweaks);
+        }
+        mouseTweaksWasDown = mtDown;
 
         zooming = c.gui.screen() == null && isDown(win, Config.zoomKey);
 

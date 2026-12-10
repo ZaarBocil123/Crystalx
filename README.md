@@ -17,7 +17,7 @@ In the Hub you can set Fast Crystal (+ place/hit delay), Fast EXP, Chest ESP, an
 
 Settings are saved to `config/nastaropti.properties`.
 
-Mouse Tweaks can be switched on/off from the Hub ("Mouse Tweaks" button; shows N/A if its settings cannot be found).
+Mouse Tweaks can be switched on/off from the Hub (toggle + optional key like the other options; shows N/A if its settings cannot be found).
 
 Bundled: [Mouse Tweaks](https://modrinth.com/mod/mouse-tweaks) by YaLTeR (BSD-3-Clause), included as a nested jar.
 

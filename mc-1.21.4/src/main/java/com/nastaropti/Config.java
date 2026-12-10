@@ -30,6 +30,7 @@ public final class Config {
     public static int fastCrystalKey = -1;
     public static int fastExpKey = -1;
     public static int chestEspKey = -1;
+    public static int mouseTweaksKey = -1;
 
     private Config() {}
 
@@ -54,6 +55,7 @@ public final class Config {
             fastCrystalKey = parse(p.getProperty("fastCrystalKey"), -1);
             fastExpKey = parse(p.getProperty("fastExpKey"), -1);
             chestEspKey = parse(p.getProperty("chestEspKey"), -1);
+            mouseTweaksKey = parse(p.getProperty("mouseTweaksKey"), -1);
         } catch (IOException ignored) {
         }
     }
@@ -71,6 +73,7 @@ public final class Config {
         p.setProperty("fastCrystalKey", Integer.toString(fastCrystalKey));
         p.setProperty("fastExpKey", Integer.toString(fastExpKey));
         p.setProperty("chestEspKey", Integer.toString(chestEspKey));
+        p.setProperty("mouseTweaksKey", Integer.toString(mouseTweaksKey));
         try (OutputStream out = Files.newOutputStream(file())) {
             p.store(out, "Nastaropti");
         } catch (IOException ignored) {
