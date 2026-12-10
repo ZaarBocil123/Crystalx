@@ -10,7 +10,11 @@ One project folder per Minecraft version:
 
 The Hub (settings screen) opens with **F9**. This key is hidden: it is not listed in Controls and can't be rebound. The Hub can only be closed with its Done button.
 
-In the Hub you can toggle Fast Crystal, Fast Obsidian, Fast EXP, Chest ESP and Mouse Tweaks, and set the Freecam / Zoom keys (click the key button, then press a key or a middle/side mouse button; Esc cancels, Delete = unbound). **Right-click Fast Crystal** to show / hide its Place delay and Hit delay sliders (Fast Obsidian uses the Place delay too).
+In the Hub you can toggle Fast Crystal, Fast Obsidian, Auto Anchor, Fast EXP, Chest ESP, Block ESP and Mouse Tweaks, and set the Freecam / Zoom keys (click the key button, then press a key or a middle/side mouse button; Esc cancels, Delete = unbound). **Right-click Fast Crystal** to show / hide its Place delay and Hit delay sliders (Fast Obsidian uses the Place delay too).
+
+**Auto Anchor**: look at a Respawn Anchor and it puts glowstone in, then uses another item to set it off. **Right-click Auto Anchor** for the macro settings: Charges (1-4), Step delay (ticks between steps), Glowstone slot / Explode slot (auto or hotbar 1-9) and Swap back (return to the slot you were holding).
+
+**Block ESP**: **right-click Block ESP** to pick which blocks are highlighted (ores, ancient debris, spawner, respawn anchor, obsidian, ...). Only one sub-panel is open at a time. Scans up to 8 chunks around you and draws at most 1500 blocks.
 
 - Zoom (default C, hold): scroll wheel while holding = zoom level
 - Freecam (default H): WASD, Space up, Shift down, Ctrl faster

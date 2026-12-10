@@ -53,7 +53,7 @@ public final class EspRenderer {
 
     private static void render(LevelRenderContext context) {
         List<NastaroptiClient.Target> list = NastaroptiClient.targets;
-        if (!Config.chestEsp || list.isEmpty()) return;
+        if (!(Config.chestEsp || Config.blockEsp) || list.isEmpty()) return;
 
         VertexFormat formatBinding = PIPELINE.getVertexFormatBinding(0);
         if (formatBinding == null) return;

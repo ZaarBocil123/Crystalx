@@ -16,6 +16,17 @@ public final class Config {
     public static boolean fastObsidian = false;
     public static boolean chestEsp = false;
     public static boolean mouseTweaks = true; // bundled Mouse Tweaks on/off
+    public static boolean blockEsp = false;
+    /** Comma separated keys of the blocks picked in the Block ESP list (see BlockEspList). */
+    public static String blockEspSet = "diamond,debris";
+
+    // Auto Anchor (anchor macro) settings
+    public static boolean autoAnchor = false;
+    public static int anchorCharges = 1;   // how many glowstone to put in before exploding (1-4)
+    public static int anchorDelay = 1;     // ticks between each macro step (0-10)
+    public static int anchorGlowSlot = 0;  // hotbar slot of glowstone, 0 = auto find
+    public static int anchorBoomSlot = 0;  // hotbar slot used to explode, 0 = auto (totem / any non glowstone)
+    public static boolean anchorSwapBack = true; // go back to the slot you were holding
     public static int placeDelay = 0; // ticks, vanilla = 4
     public static int hitDelay = 0;   // ticks, vanilla = 10
 
@@ -44,6 +55,14 @@ public final class Config {
             fastObsidian = Boolean.parseBoolean(p.getProperty("fastObsidian", "false"));
             chestEsp = Boolean.parseBoolean(p.getProperty("chestEsp", "false"));
             mouseTweaks = Boolean.parseBoolean(p.getProperty("mouseTweaks", "true"));
+            blockEsp = Boolean.parseBoolean(p.getProperty("blockEsp", "false"));
+            blockEspSet = p.getProperty("blockEspSet", "diamond,debris");
+            autoAnchor = Boolean.parseBoolean(p.getProperty("autoAnchor", "false"));
+            anchorCharges = clamp(parse(p.getProperty("anchorCharges"), 1), 1, 4);
+            anchorDelay = clamp(parse(p.getProperty("anchorDelay"), 1), 0, 10);
+            anchorGlowSlot = clamp(parse(p.getProperty("anchorGlowSlot"), 0), 0, 9);
+            anchorBoomSlot = clamp(parse(p.getProperty("anchorBoomSlot"), 0), 0, 9);
+            anchorSwapBack = Boolean.parseBoolean(p.getProperty("anchorSwapBack", "true"));
             placeDelay = clamp(parse(p.getProperty("placeDelay"), 0), 0, 4);
             hitDelay = clamp(parse(p.getProperty("hitDelay"), 0), 0, 10);
             freecamKey = parse(p.getProperty("freecamKey"), GLFW.GLFW_KEY_H);
@@ -59,6 +78,14 @@ public final class Config {
         p.setProperty("fastObsidian", Boolean.toString(fastObsidian));
         p.setProperty("chestEsp", Boolean.toString(chestEsp));
         p.setProperty("mouseTweaks", Boolean.toString(mouseTweaks));
+        p.setProperty("blockEsp", Boolean.toString(blockEsp));
+        p.setProperty("blockEspSet", blockEspSet);
+        p.setProperty("autoAnchor", Boolean.toString(autoAnchor));
+        p.setProperty("anchorCharges", Integer.toString(anchorCharges));
+        p.setProperty("anchorDelay", Integer.toString(anchorDelay));
+        p.setProperty("anchorGlowSlot", Integer.toString(anchorGlowSlot));
+        p.setProperty("anchorBoomSlot", Integer.toString(anchorBoomSlot));
+        p.setProperty("anchorSwapBack", Boolean.toString(anchorSwapBack));
         p.setProperty("placeDelay", Integer.toString(placeDelay));
         p.setProperty("hitDelay", Integer.toString(hitDelay));
         p.setProperty("freecamKey", Integer.toString(freecamKey));

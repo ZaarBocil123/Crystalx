@@ -54,9 +54,16 @@ public final class HubUi {
 
     // layout rects: {x, y, w, h}
     private final int[] rFastCrystal = new int[4];
-    private final int[] rPlace = new int[4];
-    private final int[] rHit = new int[4];
     private final int[] rFastObsidian = new int[4];
+    private final int[] rAutoAnchor = new int[4];
+    private final int[] rBlockEsp = new int[4];
+    private final int[] rAnchorBack = new int[4];
+    private final int[][] rBlocks = new int[BlockEspList.ALL.length][4];
+    // sliders: 0 place delay, 1 hit delay, 2 anchor charges, 3 anchor delay, 4 glowstone slot, 5 explode slot
+    private static final String[] SL_NAME = {"Place delay", "Hit delay", "Charges", "Step delay", "Glowstone slot", "Explode slot"};
+    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0};
+    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9};
+    private final int[][] rSl = new int[6][4];
     private final int[] rFastExp = new int[4];
     private final int[] rChestEsp = new int[4];
     private final int[] rMouseTweaks = new int[4];
@@ -65,11 +72,11 @@ public final class HubUi {
     private final int[] rDone = new int[4];
     private int px, py, panelH, yCrystal, yMisc, yKeys;
 
-    /** Fast Crystal's delay sliders are hidden until the toggle is right-clicked. */
-    private boolean crystalOpen = false;
+    /** Which sub-panel is expanded (right-click a toggle): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP. */
+    private int open = 0;
     // 0 = idle, 1 = waiting for Freecam key, 2 = waiting for Zoom key
     private int listening = 0;
-    // -1 = none, 0 = place slider, 1 = hit slider
+    // -1 = none, otherwise the slider index (see SL_NAME)
     private int dragging = -1;
     private boolean leftWasDown = true; // true so a click that was already held when the Hub opened is ignored
     private boolean rightWasDown = true;
@@ -92,13 +99,23 @@ public final class HubUi {
     }
 
     private int crystalRows() {
-        return crystalOpen ? 4 : 2;
+        return 3 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0);
+    }
+
+    private int miscRows() {
+        return 4 + (open == 3 ? (BlockEspList.ALL.length + 1) / 2 : 0);
+    }
+
+    private static final int[] OFF = {0, -100, 0, 0};
+
+    private void hide(int[] r) {
+        set(r, 0, -100, 0, 0);
     }
 
     private void layout(int sw, int sh) {
         panelH = HEAD_H + 6
                 + (SEC_H + crystalRows() * ROW + GAP)   // CRYSTAL
-                + (SEC_H + 3 * ROW + GAP)               // MISC
+                + (SEC_H + miscRows() * ROW + GAP)      // MISC
                 + (SEC_H + ROW + GAP)                   // KEYS
                 + BTN_H + PAD;                          // Done
         px = sw / 2 - PANEL_W / 2;
@@ -108,29 +125,52 @@ public final class HubUi {
 
         int y = py + HEAD_H + 6;
 
+        for (int[] r : rSl) hide(r);
+        hide(rAnchorBack);
+        for (int[] r : rBlocks) hide(r);
+
         // CRYSTAL
         yCrystal = y;
         y += SEC_H;
         set(rFastCrystal, x, y, w, BTN_H);
         y += ROW;
-        if (crystalOpen) {
-            set(rPlace, x, y, w, BTN_H);
-            set(rHit, x, y + ROW, w, BTN_H);
+        if (open == 1) {
+            set(rSl[0], x, y, w, BTN_H);
+            set(rSl[1], x, y + ROW, w, BTN_H);
             y += ROW * 2;
-        } else {
-            set(rPlace, 0, -100, 0, 0);
-            set(rHit, 0, -100, 0, 0);
         }
         set(rFastObsidian, x, y, w, BTN_H);
-        y += ROW + GAP;
+        y += ROW;
+        set(rAutoAnchor, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 2) {
+            for (int i = 2; i <= 5; i++) {
+                set(rSl[i], x, y, w, BTN_H);
+                y += ROW;
+            }
+            set(rAnchorBack, x, y, w, BTN_H);
+            y += ROW;
+        }
+        y += GAP;
 
         // MISC
         yMisc = y;
         y += SEC_H;
         set(rFastExp, x, y, w, BTN_H);
-        set(rChestEsp, x, y + ROW, w, BTN_H);
-        set(rMouseTweaks, x, y + ROW * 2, w, BTN_H);
-        y += ROW * 3 + GAP;
+        y += ROW;
+        set(rChestEsp, x, y, w, BTN_H);
+        y += ROW;
+        set(rBlockEsp, x, y, w, BTN_H);
+        y += ROW;
+        if (open == 3) {
+            int half = (w - 4) / 2;
+            for (int i = 0; i < BlockEspList.ALL.length; i++) {
+                set(rBlocks[i], x + (i % 2) * (half + 4), y + (i / 2) * ROW, half, BTN_H);
+            }
+            y += ((BlockEspList.ALL.length + 1) / 2) * ROW;
+        }
+        set(rMouseTweaks, x, y, w, BTN_H);
+        y += ROW + GAP;
 
         // KEYS
         yKeys = y;
@@ -171,33 +211,66 @@ public final class HubUi {
         if (r != null) r.run();
     }
 
-    private void setSlider(int which, int mx) {
-        int[] r = which == 0 ? rPlace : rHit;
-        int max = which == 0 ? PLACE_MAX : HIT_MAX;
+    private static int sliderValue(int i) {
+        return switch (i) {
+            case 0 -> Config.placeDelay;
+            case 1 -> Config.hitDelay;
+            case 2 -> Config.anchorCharges;
+            case 3 -> Config.anchorDelay;
+            case 4 -> Config.anchorGlowSlot;
+            default -> Config.anchorBoomSlot;
+        };
+    }
+
+    private void setSlider(int i, int mx) {
+        int[] r = rSl[i];
         double t = (mx - r[0]) / (double) r[2];
-        int v = (int) Math.round(Math.max(0.0, Math.min(1.0, t)) * max);
-        if (which == 0) Config.placeDelay = v;
-        else Config.hitDelay = v;
+        int v = SL_MIN[i] + (int) Math.round(Math.max(0.0, Math.min(1.0, t)) * (SL_MAX[i] - SL_MIN[i]));
+        switch (i) {
+            case 0 -> Config.placeDelay = v;
+            case 1 -> Config.hitDelay = v;
+            case 2 -> Config.anchorCharges = v;
+            case 3 -> Config.anchorDelay = v;
+            case 4 -> Config.anchorGlowSlot = v;
+            default -> Config.anchorBoomSlot = v;
+        }
     }
 
     private void onClick(int mx, int my, long win) {
+        for (int i = 0; i < rSl.length; i++) {
+            if (in(rSl[i], mx, my)) {
+                dragging = i;
+                setSlider(i, mx);
+                return;
+            }
+        }
+        for (int i = 0; i < rBlocks.length; i++) {
+            if (in(rBlocks[i], mx, my)) {
+                BlockEspList.toggle(BlockEspList.ALL[i].key());
+                toggleAfter(NastaroptiClient::clearTargets);
+                return;
+            }
+        }
         if (in(rFastCrystal, mx, my)) {
             Config.fastCrystal = !Config.fastCrystal;
             toggleAfter(null);
-        } else if (crystalOpen && in(rPlace, mx, my)) {
-            dragging = 0;
-            setSlider(0, mx);
-        } else if (crystalOpen && in(rHit, mx, my)) {
-            dragging = 1;
-            setSlider(1, mx);
         } else if (in(rFastObsidian, mx, my)) {
             Config.fastObsidian = !Config.fastObsidian;
+            toggleAfter(null);
+        } else if (in(rAutoAnchor, mx, my)) {
+            Config.autoAnchor = !Config.autoAnchor;
+            toggleAfter(null);
+        } else if (open == 2 && in(rAnchorBack, mx, my)) {
+            Config.anchorSwapBack = !Config.anchorSwapBack;
             toggleAfter(null);
         } else if (in(rFastExp, mx, my)) {
             Config.fastExp = !Config.fastExp;
             toggleAfter(null);
         } else if (in(rChestEsp, mx, my)) {
             Config.chestEsp = !Config.chestEsp;
+            toggleAfter(NastaroptiClient::clearTargets);
+        } else if (in(rBlockEsp, mx, my)) {
+            Config.blockEsp = !Config.blockEsp;
             toggleAfter(NastaroptiClient::clearTargets);
         } else if (in(rMouseTweaks, mx, my)) {
             Config.mouseTweaks = !Config.mouseTweaks;
@@ -215,8 +288,12 @@ public final class HubUi {
     }
 
     private void onRightClick(int mx, int my) {
-        if (in(rFastCrystal, mx, my)) {
-            crystalOpen = !crystalOpen;
+        int target = 0;
+        if (in(rFastCrystal, mx, my)) target = 1;
+        else if (in(rAutoAnchor, mx, my)) target = 2;
+        else if (in(rBlockEsp, mx, my)) target = 3;
+        if (target != 0) {
+            open = open == target ? 0 : target;
             dragging = -1;
         }
     }
@@ -305,15 +382,20 @@ public final class HubUi {
         g.text(s, r[0] + (r[2] - g.width(s)) / 2, r[1] + (r[3] - 8) / 2, active ? C_ACCENT : C_TEXT);
     }
 
-    private void slider(Gfx g, int[] r, String name, int value, int max, int mx, int my) {
+    private void slider(Gfx g, int i, int mx, int my) {
+        int[] r = rSl[i];
+        int value = sliderValue(i);
         boolean hover = in(r, mx, my);
         g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? C_BTN_HOVER : C_BTN);
-        int filled = (int) ((value / (double) max) * (r[2] - 2));
+        int filled = (int) (((value - SL_MIN[i]) / (double) (SL_MAX[i] - SL_MIN[i])) * (r[2] - 2));
         g.fill(r[0] + 1, r[1] + 1, r[0] + 1 + filled, r[1] + r[3] - 1, C_SLIDER);
         border(g, r[0], r[1], r[2], r[3], C_BTN_BORDER);
         int ty = r[1] + (r[3] - 8) / 2;
-        g.text(name, r[0] + 8, ty, C_TEXT);
-        String v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
+        g.text(SL_NAME[i], r[0] + 8, ty, C_TEXT);
+        String v;
+        if (i == 2) v = value + (value == 1 ? " glowstone" : " glowstones");
+        else if (i >= 4) v = value == 0 ? "auto" : "slot " + value;
+        else v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
         g.text(v, r[0] + r[2] - 6 - g.width(v), ty, C_TEXT);
     }
 
@@ -341,17 +423,33 @@ public final class HubUi {
         String title = "Nastaropti Hub";
         g.text(title, px + PANEL_W / 2 - g.width(title) / 2, py + (HEAD_H - 8) / 2, C_TITLE);
 
-        section(g, crystalOpen ? "CRYSTAL  (right-click: hide settings)" : "CRYSTAL  (right-click: settings)", yCrystal);
+        section(g, "CRYSTAL  (right-click: settings)", yCrystal);
         toggle(g, rFastCrystal, "Fast Crystal", Config.fastCrystal, true, mx, my);
-        if (crystalOpen) {
-            slider(g, rPlace, "Place delay", Config.placeDelay, PLACE_MAX, mx, my);
-            slider(g, rHit, "Hit delay", Config.hitDelay, HIT_MAX, mx, my);
+        if (open == 1) {
+            slider(g, 0, mx, my);
+            slider(g, 1, mx, my);
         }
         toggle(g, rFastObsidian, "Fast Obsidian", Config.fastObsidian, true, mx, my);
+        toggle(g, rAutoAnchor, "Auto Anchor", Config.autoAnchor, true, mx, my);
+        if (open == 2) {
+            for (int i = 2; i <= 5; i++) slider(g, i, mx, my);
+            toggle(g, rAnchorBack, "Swap back", Config.anchorSwapBack, true, mx, my);
+        }
 
-        section(g, "MISC", yMisc);
+        section(g, "MISC  (right-click Block ESP: pick blocks)", yMisc);
         toggle(g, rFastExp, "Fast EXP", Config.fastExp, true, mx, my);
         toggle(g, rChestEsp, "Chest ESP", Config.chestEsp, true, mx, my);
+        toggle(g, rBlockEsp, "Block ESP", Config.blockEsp, true, mx, my);
+        if (open == 3) {
+            for (int i = 0; i < BlockEspList.ALL.length; i++) {
+                BlockEspList.Entry e = BlockEspList.ALL[i];
+                boolean on = BlockEspList.isOn(e.key());
+                int[] r = rBlocks[i];
+                box(g, r, on, in(r, mx, my));
+                g.fill(r[0] + 6, r[1] + 5, r[0] + 14, r[1] + r[3] - 5, 0xFF000000 | e.color());
+                g.text(trim(g, e.label(), r[2] - 24), r[0] + 18, r[1] + (r[3] - 8) / 2, on ? C_TEXT : C_TEXT_DIM);
+            }
+        }
         toggle(g, rMouseTweaks, "Mouse Tweaks", Config.mouseTweaks, MouseTweaksToggle.available(), mx, my);
 
         section(g, listening != 0 ? "KEYS  -  press a key (Esc = cancel, Del = none)" : "KEYS", yKeys);

@@ -57,7 +57,7 @@ public final class EspRenderer {
 
     private static void render(WorldRenderContext context) {
         List<NastaroptiClient.Target> list = NastaroptiClient.targets;
-        if (!Config.chestEsp || list.isEmpty()) return;
+        if (!(Config.chestEsp || Config.blockEsp) || list.isEmpty()) return;
         PoseStack matrices = context.matrices();
         if (matrices == null) return;
         Vec3 camera = context.worldState().cameraRenderState.pos;

@@ -25,7 +25,18 @@ import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.decoration.EndCrystalEntity;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.RespawnAnchorBlock;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.EmptyChunk;
+import java.util.Map;
+import java.util.function.Predicate;
 import net.minecraft.text.Text;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -106,10 +117,12 @@ public class NastaroptiClient implements ClientModInitializer {
         if (mtTimer++ % 200 == 0) MouseTweaksToggle.apply();
 
         if (freecam) moveFreecam(c);
-        if (Config.chestEsp && --scanTimer <= 0) {
-            scanTimer = 10;
+        if ((Config.chestEsp || Config.blockEsp) && --scanTimer <= 0) {
+            scanTimer = Config.blockEsp ? 20 : 10;
             scan(c);
         }
+        if (Config.autoAnchor) autoAnchorTick(c, c.currentScreen == null);
+        else if (anchorPrevSlot >= 0) anchorReset(c);
         if (Config.fastCrystal) fastCrystalTick(c);
         if (Config.fastExp) fastExpTick(c);
         if (Config.fastObsidian) fastObsidianTick(c);
@@ -210,31 +223,113 @@ public class NastaroptiClient implements ClientModInitializer {
         scanTimer = 0;
     }
 
-    // ---- chest esp ----
+    // ---- auto anchor (macro) ----
+    // Looking at a respawn anchor: put glowstone in until it has `anchorCharges` charges, then use another item
+    // on it to set it off. Every step waits `anchorDelay` ticks.
+    private static int anchorTimer = 0;
+    private static int anchorPrevSlot = -1;
+
+    private static void anchorReset(MinecraftClient c) {
+        if (anchorPrevSlot >= 0 && Config.anchorSwapBack && c.player != null) {
+            c.player.getInventory().selectedSlot = anchorPrevSlot;
+        }
+        anchorPrevSlot = -1;
+        anchorTimer = 0;
+    }
+
+    private static int findSlot(PlayerInventory inv, boolean glow) {
+        int fixed = glow ? Config.anchorGlowSlot : Config.anchorBoomSlot;
+        if (fixed > 0) return fixed - 1;
+        if (glow) {
+            for (int i = 0; i < 9; i++) if (inv.getStack(i).isOf(Items.GLOWSTONE)) return i;
+            return -1;
+        }
+        for (int i = 0; i < 9; i++) if (inv.getStack(i).isOf(Items.TOTEM_OF_UNDYING)) return i;
+        int cur = inv.selectedSlot;
+        if (!inv.getStack(cur).isOf(Items.GLOWSTONE)) return cur;
+        for (int i = 0; i < 9; i++) if (!inv.getStack(i).isOf(Items.GLOWSTONE)) return i;
+        return -1;
+    }
+
+    private static void autoAnchorTick(MinecraftClient c, boolean noScreen) {
+        HitResult hit = c.crosshairTarget;
+        if (!noScreen || !(hit instanceof BlockHitResult bhr) || hit.getType() != HitResult.Type.BLOCK) {
+            if (anchorPrevSlot >= 0) anchorReset(c);
+            return;
+        }
+        BlockState st = c.world.getBlockState(bhr.getBlockPos());
+        if (!st.isOf(Blocks.RESPAWN_ANCHOR)) {
+            if (anchorPrevSlot >= 0) anchorReset(c);
+            return;
+        }
+        if (anchorTimer > 0) {
+            anchorTimer--;
+            return;
+        }
+        PlayerInventory inv = c.player.getInventory();
+        boolean charge = st.get(RespawnAnchorBlock.CHARGES) < Config.anchorCharges;
+        int slot = findSlot(inv, charge);
+        if (slot < 0 || slot > 8) return;
+        if (anchorPrevSlot < 0) anchorPrevSlot = inv.selectedSlot;
+        inv.selectedSlot = slot;
+        c.interactionManager.interactBlock(c.player, Hand.MAIN_HAND, bhr);
+        c.player.swingHand(Hand.MAIN_HAND);
+        anchorTimer = Config.anchorDelay;
+    }
+
+    // ---- esp scan (chests + picked blocks) ----
+    private static final int MAX_BLOCK_TARGETS = 1500;
+
     private static void scan(MinecraftClient c) {
         targets.clear();
-        int r = Math.min(c.options.getViewDistance().getValue(), 12);
+        int r = Math.min(c.options.getViewDistance().getValue(), Config.blockEsp ? 8 : 12);
         ChunkPos pc = c.player.getChunkPos();
+        Map<Block, Integer> wanted = Config.blockEsp ? BlockEsp.active() : Map.of();
+        Predicate<BlockState> pred = s -> wanted.containsKey(s.getBlock());
+        int blockCount = 0;
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 WorldChunk ch = c.world.getChunkManager().getWorldChunk(pc.x + dx, pc.z + dz);
-                if (ch == null) continue;
-                for (BlockEntity be : new ArrayList<>(ch.getBlockEntities().values())) {
-                    int color;
-                    if (be instanceof TrappedChestBlockEntity) color = 0xFF3333;
-                    else if (be instanceof ChestBlockEntity) color = 0xFFAA00;
-                    else if (be instanceof EnderChestBlockEntity) color = 0xAA55FF;
-                    else if (be instanceof BarrelBlockEntity) color = 0xC08040;
-                    else if (be instanceof ShulkerBoxBlockEntity) color = 0xFF77FF;
-                    else continue;
-                    targets.add(new Target(be.getPos(), color));
+                if (ch == null || ch instanceof EmptyChunk) continue;
+                if (Config.chestEsp) {
+                    for (BlockEntity be : new ArrayList<>(ch.getBlockEntities().values())) {
+                        int color;
+                        if (be instanceof TrappedChestBlockEntity) color = 0xFF3333;
+                        else if (be instanceof ChestBlockEntity) color = 0xFFAA00;
+                        else if (be instanceof EnderChestBlockEntity) color = 0xAA55FF;
+                        else if (be instanceof BarrelBlockEntity) color = 0xC08040;
+                        else if (be instanceof ShulkerBoxBlockEntity) color = 0xFF77FF;
+                        else continue;
+                        targets.add(new Target(be.getPos(), color));
+                    }
+                }
+                if (!wanted.isEmpty() && blockCount < MAX_BLOCK_TARGETS) {
+                    ChunkSection[] secs = ch.getSectionArray();
+                    int minSec = ch.getBottomSectionCoord();
+                    for (int i = 0; i < secs.length && blockCount < MAX_BLOCK_TARGETS; i++) {
+                        ChunkSection sec = secs[i];
+                        if (sec == null || sec.isEmpty() || !sec.hasAny(pred)) continue;
+                        int baseX = (pc.x + dx) << 4;
+                        int baseY = (minSec + i) << 4;
+                        int baseZ = (pc.z + dz) << 4;
+                        for (int y = 0; y < 16; y++) {
+                            for (int z = 0; z < 16; z++) {
+                                for (int x = 0; x < 16; x++) {
+                                    Integer col = wanted.get(sec.getBlockState(x, y, z).getBlock());
+                                    if (col == null) continue;
+                                    targets.add(new Target(new BlockPos(baseX + x, baseY + y, baseZ + z), col));
+                                    if (++blockCount >= MAX_BLOCK_TARGETS) y = z = x = 16;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
     private static void renderEsp(MatrixStack ms, Vec3d cam) {
-        if (!Config.chestEsp || targets.isEmpty() || ms == null) return;
+        if (!(Config.chestEsp || Config.blockEsp) || targets.isEmpty() || ms == null) return;
         Matrix4f mat = ms.peek().getPositionMatrix();
 
         BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
