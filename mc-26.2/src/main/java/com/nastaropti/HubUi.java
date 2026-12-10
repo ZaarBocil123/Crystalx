@@ -40,7 +40,9 @@ public final class HubUi {
     private static final int C_SLIDER = 0xFF6A6A70;
 
     // ---- layout ----
-    private static final int PANEL_W = 250;
+    private static final int PANEL_W_MAX = 340; // wider Hub; shrinks on small screens
+    private static final int FOOT_H = 12;
+    private int panelW = PANEL_W_MAX;
     private static final int PAD = 10;
     private static final int HEAD_H = 24;
     private static final int SEC_H = 14;
@@ -61,26 +63,26 @@ public final class HubUi {
     private final int[] rAnchorBack = new int[4];
     private final int[][] rBlocks = new int[BlockEspList.ALL.length][4];
     // sliders: 0 place, 1 hit, 2 anchor charges, 3 anchor delay, 4 glow slot, 5 explode slot, 6 trigger charge, 7 hopper delay, 8 hitbox size, 9 crystal range, 10 crystal delay, 11 crystal max self dmg
+    // sliders of the Triggerbot, one per weapon: charge needed before it fires (OFF = never with that weapon)
+    private static final int[] TRIG_SL = {6, 12, 13, 14, 15};
     private static final String[] SL_NAME = {"Place delay", "Hit delay", "Charges", "Step delay", "Glowstone slot", "Explode slot",
-            "Min charge", "Totem delay", "Hitbox size", "Range", "Delay", "Max self dmg"};
-    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0, 0, 0, 1, 3, 0, 2};
-    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9, 10, 10, 10, 5, 10, 20};
-    private final int[][] rSl = new int[12][4];
+            "Swords", "Totem delay", "Hitbox size", "Range", "Delay", "Max self dmg",
+            "Axes", "Mace", "Trident", "Other / fists", "Totem hotbar slot"};
+    private static final int[] SL_MIN = {0, 0, 1, 0, 0, 0, 0, 0, 1, 3, 0, 2, 0, 0, 0, 0, 0};
+    private static final int[] SL_MAX = {PLACE_MAX, HIT_MAX, 4, 10, 9, 9, 10, 10, 10, 5, 10, 20, 10, 10, 10, 10, 9};
+    private final int[][] rSl = new int[17][4];
     private final int[] rTrigger = new int[4];
     private final int[] rTrigPlayers = new int[4];
     private final int[] rHopper = new int[4];
     private final int[] rAutoCrystal = new int[4];
     private final int[] rAcPlace = new int[4];
     private final int[] rAcBreak = new int[4];
-    private final int[][] rTw = new int[5][4];
-    private static final String[] TW_NAME = {"Swords", "Axes", "Mace", "Trident", "Other / fists"};
     private final int[] rHitbox = new int[4];
     private final int[] rFastExp = new int[4];
     private final int[] rChestEsp = new int[4];
     private final int[] rMouseTweaks = new int[4];
     private final int[] rFreecam = new int[4];
     private final int[] rZoom = new int[4];
-    private final int[] rDone = new int[4];
     private int px, py, panelH, yCrystal, yPvp, yMisc, yKeys;
     private int scroll = 0, maxScroll = 0;
 
@@ -94,6 +96,11 @@ public final class HubUi {
     private boolean rightWasDown = true;
     private final boolean[] keyWas = new boolean[GLFW.GLFW_KEY_LAST + 1];
     private final boolean[] mouseWas = new boolean[8];
+
+    /** True while waiting for a key bind: Esc then cancels the bind instead of closing the Hub. */
+    public boolean isListening() {
+        return listening != 0;
+    }
 
     public HubUi(Runnable closeAction) {
         this.closeAction = closeAction;
@@ -111,11 +118,11 @@ public final class HubUi {
     }
 
     private int crystalRows() {
-        return 5 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0) + (open == 5 ? 1 : 0) + (open == 7 ? 5 : 0);
+        return 5 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0) + (open == 5 ? 2 : 0) + (open == 7 ? 5 : 0);
     }
 
     private int pvpRows() {
-        return 2 + (open == 4 ? 7 : 0) + (open == 6 ? 1 : 0);
+        return 2 + (open == 4 ? 6 : 0) + (open == 6 ? 1 : 0);
     }
 
     private int miscRows() {
@@ -134,13 +141,14 @@ public final class HubUi {
                 + (SEC_H + pvpRows() * ROW + GAP)       // PVP
                 + (SEC_H + miscRows() * ROW + GAP)      // MISC
                 + (SEC_H + ROW + GAP)                   // KEYS
-                + BTN_H + PAD;                          // Done
-        px = sw / 2 - PANEL_W / 2;
+                + FOOT_H + PAD;                         // footer hint
+        panelW = Math.max(200, Math.min(PANEL_W_MAX, sw - 16));
+        px = sw / 2 - panelW / 2;
         maxScroll = Math.max(0, panelH - (sh - 8));
         scroll = Math.max(0, Math.min(maxScroll, scroll));
         py = maxScroll > 0 ? 4 - scroll : Math.max(4, sh / 2 - panelH / 2);
         int x = px + PAD;
-        int w = PANEL_W - PAD * 2;
+        int w = panelW - PAD * 2;
 
         int y = py + HEAD_H + 6;
 
@@ -149,7 +157,6 @@ public final class HubUi {
         hide(rTrigPlayers);
         hide(rAcPlace);
         hide(rAcBreak);
-        for (int[] r : rTw) hide(r);
         for (int[] r : rBlocks) hide(r);
 
         // CRYSTAL
@@ -190,7 +197,8 @@ public final class HubUi {
         y += ROW;
         if (open == 5) {
             set(rSl[7], x, y, w, BTN_H);
-            y += ROW;
+            set(rSl[16], x, y + ROW, w, BTN_H);
+            y += ROW * 2;
         }
         y += GAP;
 
@@ -201,10 +209,9 @@ public final class HubUi {
         y += ROW;
         if (open == 4) {
             set(rTrigPlayers, x, y, w, BTN_H);
-            set(rSl[6], x, y + ROW, w, BTN_H);
-            y += ROW * 2;
-            for (int i = 0; i < rTw.length; i++) {
-                set(rTw[i], x, y, w, BTN_H);
+            y += ROW;
+            for (int i : TRIG_SL) {
+                set(rSl[i], x, y, w, BTN_H);
                 y += ROW;
             }
         }
@@ -242,8 +249,6 @@ public final class HubUi {
         set(rFreecam, x, y, half, BTN_H);
         set(rZoom, x + half + 4, y, half, BTN_H);
         y += ROW + GAP;
-
-        set(rDone, x, y, w, BTN_H);
     }
 
     // ---- input (polled) ----
@@ -282,12 +287,17 @@ public final class HubUi {
             case 3 -> Config.anchorDelay;
             case 4 -> Config.anchorGlowSlot;
             case 5 -> Config.anchorBoomSlot;
-            case 6 -> Config.triggerCharge;
+            case 6 -> Config.trigSword;
             case 7 -> Config.hopperDelay;
             case 8 -> Config.hitboxSize;
             case 9 -> Config.crystalRange;
             case 10 -> Config.crystalDelay;
-            default -> Config.crystalMaxSelf;
+            case 11 -> Config.crystalMaxSelf;
+            case 12 -> Config.trigAxe;
+            case 13 -> Config.trigMace;
+            case 14 -> Config.trigTrident;
+            case 15 -> Config.trigOther;
+            default -> Config.totemHotbarSlot;
         };
     }
 
@@ -302,12 +312,17 @@ public final class HubUi {
             case 3 -> Config.anchorDelay = v;
             case 4 -> Config.anchorGlowSlot = v;
             case 5 -> Config.anchorBoomSlot = v;
-            case 6 -> Config.triggerCharge = v;
+            case 6 -> Config.trigSword = v;
             case 7 -> Config.hopperDelay = v;
             case 8 -> Config.hitboxSize = v;
             case 9 -> Config.crystalRange = v;
             case 10 -> Config.crystalDelay = v;
-            default -> Config.crystalMaxSelf = v;
+            case 11 -> Config.crystalMaxSelf = v;
+            case 12 -> Config.trigAxe = v;
+            case 13 -> Config.trigMace = v;
+            case 14 -> Config.trigTrident = v;
+            case 15 -> Config.trigOther = v;
+            default -> Config.totemHotbarSlot = v;
         }
     }
 
@@ -353,8 +368,6 @@ public final class HubUi {
         } else if (in(rHopper, mx, my)) {
             Config.hopperTotem = !Config.hopperTotem;
             toggleAfter(null);
-        } else if (open == 4 && clickWeapon(mx, my)) {
-            toggleAfter(null);
         } else if (in(rHitbox, mx, my)) {
             Config.hitbox = !Config.hitbox;
             toggleAfter(null);
@@ -377,37 +390,9 @@ public final class HubUi {
             toggleListening(1, win);
         } else if (in(rZoom, mx, my)) {
             toggleListening(2, win);
-        } else if (in(rDone, mx, my)) {
-            Config.save();
-            closeAction.run();
         } else {
             listening = 0; // clicked elsewhere: cancel binding
         }
-    }
-
-    private boolean clickWeapon(int mx, int my) {
-        for (int i = 0; i < rTw.length; i++) {
-            if (!in(rTw[i], mx, my)) continue;
-            switch (i) {
-                case 0 -> Config.triggerSword = !Config.triggerSword;
-                case 1 -> Config.triggerAxe = !Config.triggerAxe;
-                case 2 -> Config.triggerMace = !Config.triggerMace;
-                case 3 -> Config.triggerTrident = !Config.triggerTrident;
-                default -> Config.triggerOther = !Config.triggerOther;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean weaponOn(int i) {
-        return switch (i) {
-            case 0 -> Config.triggerSword;
-            case 1 -> Config.triggerAxe;
-            case 2 -> Config.triggerMace;
-            case 3 -> Config.triggerTrident;
-            default -> Config.triggerOther;
-        };
     }
 
     private void onRightClick(int mx, int my) {
@@ -501,7 +486,7 @@ public final class HubUi {
         g.text(st, r[0] + r[2] - 6 - g.width(st), ty, enabled && on ? C_ACCENT : C_TEXT_DIM);
     }
 
-    /** Centered button (key binds, Done). */
+    /** Centered button (key binds). */
     private void plain(Gfx g, int[] r, String text, boolean active, int mx, int my) {
         box(g, r, false, in(r, mx, my));
         if (active) border(g, r[0], r[1], r[2], r[3], C_ACCENT);
@@ -522,11 +507,12 @@ public final class HubUi {
         String v;
         if (i == 2) v = value + (value == 1 ? " glowstone" : " glowstones");
         else if (i == 4 || i == 5) v = value == 0 ? "auto" : "slot " + value;
-        else if (i == 6) v = value == 0 ? "any" : value * 10 + "%";
+        else if (i == 6 || i >= 12) v = value == 0 ? "OFF" : value * 10 + "%";
         else if (i == 7 || i == 10) v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
         else if (i == 8) v = "+" + (value / 10) + "." + (value % 10) + " blocks";
         else if (i == 9) v = value + " blocks";
         else if (i == 11) v = value + " hp";
+        else if (i == 16) v = value == 0 ? "OFF" : "slot " + value;
         else v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
         g.text(v, r[0] + r[2] - 6 - g.width(v), ty, C_TEXT);
     }
@@ -538,7 +524,7 @@ public final class HubUi {
     private void section(Gfx g, String title, int y) {
         int x = px + PAD;
         g.text(title, x, y + 1, C_SECTION);
-        g.fill(x + g.width(title) + 6, y + 5, px + PANEL_W - PAD, y + 6, C_DIV);
+        g.fill(x + g.width(title) + 6, y + 5, px + panelW - PAD, y + 6, C_DIV);
     }
 
     // ---- scrolling ----
@@ -570,13 +556,13 @@ public final class HubUi {
         layout(sw, sh); // re-layout in case a right click opened / closed the crystal settings
 
         g.gradient(0, 0, sw, sh, C_BG_TOP, C_BG_BOTTOM);
-        g.fill(px, py, px + PANEL_W, py + panelH, C_PANEL);
-        g.fill(px, py, px + PANEL_W, py + HEAD_H, C_TITLEBAR);
-        g.fill(px, py + HEAD_H, px + PANEL_W, py + HEAD_H + 1, C_DIV);
-        border(g, px, py, PANEL_W, panelH, C_BORDER);
+        g.fill(px, py, px + panelW, py + panelH, C_PANEL);
+        g.fill(px, py, px + panelW, py + HEAD_H, C_TITLEBAR);
+        g.fill(px, py + HEAD_H, px + panelW, py + HEAD_H + 1, C_DIV);
+        border(g, px, py, panelW, panelH, C_BORDER);
 
         String title = "Nastaropti Hub";
-        g.text(title, px + PANEL_W / 2 - g.width(title) / 2, py + (HEAD_H - 8) / 2, C_TITLE);
+        g.text(title, px + panelW / 2 - g.width(title) / 2, py + (HEAD_H - 8) / 2, C_TITLE);
 
         section(g, "CRYSTAL  (right-click: settings)", yCrystal);
         toggle(g, rFastCrystal, "Fast Crystal", Config.fastCrystal, true, mx, my);
@@ -596,15 +582,17 @@ public final class HubUi {
             toggle(g, rAcPlace, "Place", Config.crystalPlace, true, mx, my);
             toggle(g, rAcBreak, "Break", Config.crystalBreak, true, mx, my);
         }
-        toggle(g, rHopper, "Hopper Totem", Config.hopperTotem, true, mx, my);
-        if (open == 5) slider(g, 7, mx, my);
+        toggle(g, rHopper, "Inventory Totem", Config.hopperTotem, true, mx, my);
+        if (open == 5) {
+            slider(g, 7, mx, my);
+            slider(g, 16, mx, my);
+        }
 
         section(g, "PVP  (right-click: settings)", yPvp);
         toggle(g, rTrigger, "Triggerbot", Config.triggerbot, true, mx, my);
         if (open == 4) {
             toggle(g, rTrigPlayers, "Players only", Config.triggerPlayersOnly, true, mx, my);
-            slider(g, 6, mx, my);
-            for (int i = 0; i < rTw.length; i++) toggle(g, rTw[i], TW_NAME[i], weaponOn(i), true, mx, my);
+            for (int i : TRIG_SL) slider(g, i, mx, my);
         }
         toggle(g, rHitbox, "Expand Hitbox", Config.hitbox, true, mx, my);
         if (open == 6) slider(g, 8, mx, my);
@@ -629,14 +617,15 @@ public final class HubUi {
         plain(g, rFreecam, "Freecam " + keyLabel(Config.freecamKey, listening == 1), listening == 1, mx, my);
         plain(g, rZoom, "Zoom " + keyLabel(Config.zoomKey, listening == 2), listening == 2, mx, my);
 
-        plain(g, rDone, "Done", false, mx, my);
+        String hint = "Esc = close";
+        g.text(hint, px + panelW / 2 - g.width(hint) / 2, py + panelH - PAD - FOOT_H + 2, C_TEXT_DIM);
 
         // scrollbar (only when the Hub is taller than the screen)
         if (maxScroll > 0) {
             int trackH = sh - 8;
             int thumbH = Math.max(16, (int) (trackH * (double) trackH / panelH));
             int thumbY = 4 + (int) ((trackH - thumbH) * (scroll / (double) maxScroll));
-            int bx = px + PANEL_W + 4;
+            int bx = px + panelW + 4;
             g.fill(bx, 4, bx + 3, 4 + trackH, C_DIV);
             g.fill(bx, thumbY, bx + 3, thumbY + thumbH, C_SLIDER);
         }

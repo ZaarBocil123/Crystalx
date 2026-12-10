@@ -8,7 +8,7 @@ One project folder per Minecraft version:
 | `mc-1.21.11`  | 1.21.11   | 21   | Mojang mappings, Loom 1.14 |
 | `mc-26.2`     | 26.2      | 25   | unobfuscated, Loom 1.19, Fabric API 0.161.0+26.2 |
 
-The Hub (settings screen) opens with **F9**. This key is hidden: it is not listed in Controls and can't be rebound. The Hub can only be closed with its Done button.
+The Hub (settings screen) opens with **F9**. This key is hidden: it is not listed in Controls and can't be rebound. The Hub is closed with **Esc**.
 
 In the Hub you can toggle Fast Crystal, Fast Obsidian, Auto Anchor, Fast EXP, Chest ESP, Block ESP and Mouse Tweaks, and set the Freecam / Zoom keys (click the key button, then press a key or a middle/side mouse button; Esc cancels, Delete = unbound). **Right-click Fast Crystal** to show / hide its Place delay and Hit delay sliders (Fast Obsidian uses the Place delay too).
 
@@ -36,9 +36,9 @@ The Hub scrolls with the mouse wheel when it is taller than the screen (a thin s
 CRYSTAL section (right-click a toggle for its settings):
 
 - **Auto Crystal**: breaks and places end crystals around the nearest player (within 12 blocks). It only uses obsidian / bedrock, estimates the damage to the target and to you (no armor, full exposure, so it is pessimistic) and skips anything above **Max self dmg**. Settings: Range (3-5), Delay (ticks), Max self dmg, Place / Break toggles. To place you must hold end crystals in the main hand or offhand.
-- **Hopper Totem**: when your offhand has no totem it moves one from your inventory / hotbar into the offhand. Setting: Totem delay (ticks after a totem is used).
+- **Inventory Totem**: when your offhand has no totem it moves one from your inventory (hotbar as a fallback) into the offhand. It also works while your inventory is open, then instantly. Settings: Totem delay (ticks after a totem is used) and Totem hotbar slot (1-9; that hotbar slot is also kept filled with a totem from the main inventory, replacing whatever is there; OFF = disabled).
 
 PVP section:
 
-- **Triggerbot**: attacks the living entity under your crosshair. Settings: Players only, Min charge, and which weapon you must be holding for it to fire (Swords, Axes, Mace, Trident, Other / fists).
+- **Triggerbot**: attacks the living entity under your crosshair. Settings: Players only, and one slider per weapon you hold (Swords, Axes, Mace, Trident, Other / fists incl. crystals): the attack charge needed before it fires, OFF = never with that weapon.
 - **Expand Hitbox**: makes other living entities easier to hit by adding up to 1.0 block to their pick radius. This only changes your client-side crosshair raytrace; the server still checks the real hitbox and reach.

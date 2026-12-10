@@ -6,7 +6,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
-/** Thin Screen wrapper; all the UI lives in HubUi. Esc does nothing: the Hub is closed with its Done button. */
+/** Thin Screen wrapper; all the UI lives in HubUi. Esc closes it (unless a key bind is being captured, then Esc cancels the bind). */
 public class HubScreen extends Screen {
     private final HubUi ui = new HubUi(this::close);
 
@@ -47,7 +47,7 @@ public class HubScreen extends Screen {
 
     @Override
     public boolean shouldCloseOnEsc() {
-        return false;
+        return !ui.isListening();
     }
 
     @Override

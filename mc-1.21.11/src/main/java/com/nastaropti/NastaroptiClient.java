@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import java.util.Set;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -108,7 +109,7 @@ public class NastaroptiClient implements ClientModInitializer {
         // Hidden hub key (F9), polled directly so it never shows up in Controls.
         boolean hubDown = GLFW.glfwGetKey(win, Config.HUB_KEY) == GLFW.GLFW_PRESS;
         if (hubDown && !hubWasDown) {
-            // Opens only; the Hub is closed with its Done button.
+            // Opens only; the Hub is closed with Esc.
             if (c.screen == null) Compat.openScreen(c, new HubScreen());
         }
         hubWasDown = hubDown;
@@ -126,7 +127,7 @@ public class NastaroptiClient implements ClientModInitializer {
         else if (anchorPrevSlot >= 0) anchorReset(c);
         if (Config.triggerbot) triggerbotTick(c, c.screen == null);
         if (Config.autoCrystal) autoCrystalTick(c, c.screen == null);
-        if (Config.hopperTotem) hopperTotemTick(c, c.screen == null);
+        if (Config.hopperTotem) hopperTotemTick(c, c.screen == null, c.screen instanceof InventoryScreen);
         if (Config.fastCrystal) fastCrystalTick(c);
         if (Config.fastExp) fastExpTick(c);
         if (Config.fastObsidian) fastObsidianTick(c);
@@ -303,10 +304,11 @@ public class NastaroptiClient implements ClientModInitializer {
 
     private static void triggerbotTick(Minecraft c, boolean noScreen) {
         if (!noScreen || c.player.isUsingItem()) return;
-        if (!weaponAllowed(c.player.getMainHandItem())) return;
+        int need = weaponCharge(c.player.getMainHandItem());
+        if (need <= 0) return;
         Entity t = crosshairLiving(c, Config.triggerPlayersOnly);
         if (t == null) return;
-        if (c.player.getAttackStrengthScale(0.5f) < Config.triggerCharge / 10f) return;
+        if (c.player.getAttackStrengthScale(0.5f) < need / 10f) return;
         attackEntity(c, t);
     }
 
@@ -316,36 +318,53 @@ public class NastaroptiClient implements ClientModInitializer {
     private static final Set<Item> AXES = Set.of(Items.WOODEN_AXE, Items.STONE_AXE, Items.IRON_AXE,
             Items.GOLDEN_AXE, Items.DIAMOND_AXE, Items.NETHERITE_AXE);
 
-    private static boolean weaponAllowed(ItemStack stack) {
+    /** Charge (tenths) the held weapon needs before the triggerbot fires, 0 = never with this weapon. */
+    private static int weaponCharge(ItemStack stack) {
         Item it = stack.getItem();
-        if (SWORDS.contains(it)) return Config.triggerSword;
-        if (AXES.contains(it)) return Config.triggerAxe;
-        if (it == Items.MACE) return Config.triggerMace;
-        if (it == Items.TRIDENT) return Config.triggerTrident;
-        return Config.triggerOther;
+        if (SWORDS.contains(it)) return Config.trigSword;
+        if (AXES.contains(it)) return Config.trigAxe;
+        if (it == Items.MACE) return Config.trigMace;
+        if (it == Items.TRIDENT) return Config.trigTrident;
+        return Config.trigOther;
     }
 
-    // ---- hopper totem: keeps a totem in your offhand ----
+    // ---- inventory totem: keeps a totem in your offhand (and optionally in one hotbar slot) ----
+    // Works with no screen open and also while your own inventory is open (then without any delay).
     private static int hopperTimer = 0;
 
-    private static void hopperTotemTick(Minecraft c, boolean noScreen) {
-        if (!noScreen) return;
-        if (c.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
-            hopperTimer = Config.hopperDelay;
-            return;
-        }
-        if (hopperTimer > 0) {
-            hopperTimer--;
-            return;
-        }
+    private static void totemSwap(Minecraft c, int menuSlot, int button) {
+        c.gameMode.handleInventoryMouseClick(c.player.inventoryMenu.containerId, menuSlot, button, ClickType.SWAP, c.player);
+    }
+
+    private static void hopperTotemTick(Minecraft c, boolean noScreen, boolean invOpen) {
+        if (!noScreen && !invOpen) return;
         Inventory inv = c.player.getInventory();
-        int found = -1;
-        for (int i = 9; i < 36 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
-        for (int i = 0; i < 9 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
-        if (found < 0) return;
-        int menuSlot = found < 9 ? 36 + found : found; // slot numbering of the player inventory menu
-        c.gameMode.handleInventoryMouseClick(c.player.inventoryMenu.containerId, menuSlot, 40, ClickType.SWAP, c.player);
-        hopperTimer = Config.hopperDelay;
+        if (!c.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+            if (hopperTimer > 0 && !invOpen) {
+                hopperTimer--;
+                return;
+            }
+            int found = -1;
+            for (int i = 9; i < 36 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
+            for (int i = 0; i < 9 && found < 0; i++) if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) found = i;
+            if (found >= 0) {
+                // menu slots: 9-35 main inventory, 36-44 hotbar; button 40 = offhand
+                totemSwap(c, found < 9 ? 36 + found : found, 40);
+                hopperTimer = Config.hopperDelay;
+                return;
+            }
+        } else {
+            hopperTimer = Config.hopperDelay;
+        }
+        int hs = Config.totemHotbarSlot;
+        if (hs > 0 && !inv.getItem(hs - 1).is(Items.TOTEM_OF_UNDYING)) {
+            for (int i = 9; i < 36; i++) {
+                if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) {
+                    totemSwap(c, i, hs - 1); // button 0-8 = hotbar slot
+                    return;
+                }
+            }
+        }
     }
 
     // ---- auto crystal ----
