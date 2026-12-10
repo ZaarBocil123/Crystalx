@@ -1,15 +1,26 @@
-# KultClient (Fabric 1.21.4)
+# Nastaropti (Fabric)
 
-Client utilitas bertema Natal. Right Shift = ClickGUI, tahan C = Zoom.
+One project folder per Minecraft version:
 
-## Cara mendapatkan .jar (tanpa install apa pun) — GitHub Actions
-1. Buat repository baru di GitHub, upload semua isi folder ini (termasuk folder `.github`).
-2. Buka tab **Actions** -> workflow "Build KultClient" akan jalan otomatis (atau klik *Run workflow*).
-3. Setelah selesai (centang hijau), buka run-nya -> bagian **Artifacts** -> unduh `KultClient-jar`.
-4. Ekstrak zip-nya, ambil `KultClient-1.21.4-1.0.0.jar`.
+| Folder        | Minecraft | Java | Notes |
+|---------------|-----------|------|-------|
+| `mc-1.21.4`   | 1.21.4    | 21   | original version (Yarn mappings) |
+| `mc-1.21.11`  | 1.21.11   | 21   | Mojang mappings, Loom 1.14 |
+| `mc-26.2`     | 26.2      | 25   | unobfuscated, Loom 1.19, Fabric API 0.161.0+26.2 |
 
-## Build di komputer sendiri
-Butuh JDK 21 dan Gradle 8.12: jalankan `gradle build`, hasilnya di `build/libs/`.
+The Hub (settings screen) opens with **F9**. This key is hidden: it is not listed in Controls and can't be rebound. The Hub can only be closed with its Done button.
 
-## Pemasangan
-Taruh jar + Fabric API (1.21.4) di folder `.minecraft/mods`, jalankan dengan Fabric Loader 0.16.10+.
+In the Hub you can set Fast Crystal (+ place/hit delay), Fast EXP, Chest ESP, an optional **toggle key** for each of those three (the `[key]` button right of each option: press it once = ON, again = OFF), and the Freecam / Zoom keys (click the key button, then press a key or a middle/side mouse button; Esc cancels, Delete = unbound). Those two keys are not in Minecraft's Controls menu.
+
+- Zoom (default C, hold): scroll wheel while holding = zoom level
+- Freecam (default H): WASD, Space up, Shift down, Ctrl faster
+
+Settings are saved to `config/nastaropti.properties`.
+
+Mouse Tweaks can be switched on/off from the Hub ("Mouse Tweaks" button; shows N/A if its settings cannot be found).
+
+Bundled: [Mouse Tweaks](https://modrinth.com/mod/mouse-tweaks) by YaLTeR (BSD-3-Clause), included as a nested jar.
+
+CI uses Gradle 8.12 (1.21.4), 9.2.1 (1.21.11) and 9.8.0 (26.2) because Loom requires those minimums.
+
+Build one version: `cd mc-26.2 && gradle build` (needs the Java version from the table). GitHub Actions builds all three on every push.
