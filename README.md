@@ -31,12 +31,12 @@ Build one version: `cd mc-26.2 && gradle build` (needs the Java version from the
 
 ## PVP section and scrolling
 
-The Hub scrolls with the mouse wheel when it is taller than the screen (a thin scrollbar shows on the right, and it stops at the top / bottom).
+The Hub is laid out as panels side by side (CRYSTAL | PVP + KEYS | MISC) with a switch per module; left click toggles, right click opens a module's settings. It scrolls with the mouse wheel when it is taller than the screen (a thin scrollbar shows on the right, and it stops at the top / bottom).
 
 CRYSTAL section (right-click a toggle for its settings):
 
-- **Auto Crystal**: breaks and places end crystals around the nearest player (within 12 blocks). It only uses obsidian / bedrock, estimates the damage to the target and to you (no armor, full exposure, so it is pessimistic) and skips anything above **Max self dmg**. Settings: Range (3-5), Delay (ticks), Max self dmg, Place / Break toggles. To place you must hold end crystals in the main hand or offhand.
-- **Inventory Totem**: when your offhand has no totem it moves one from your inventory (hotbar as a fallback) into the offhand. It also works while your inventory is open, then instantly. Settings: Totem delay (ticks after a totem is used) and Totem hotbar slot (1-9; that hotbar slot is also kept filled with a totem from the main inventory, replacing whatever is there; OFF = disabled).
+- **Auto Crystal**: breaks and places end crystals around the nearest player (within 12 blocks). It only uses obsidian / bedrock, estimates the damage to the target and to you (vanilla crystal formula plus the armor points of whoever is hit, full exposure assumed) and skips anything above **Max self dmg**. Settings: Range (3-5), Delay (ticks), Max self dmg, Place / Break toggles. Needs another player within 12 blocks. To place you must hold end crystals in the main hand or offhand; breaking only reaches about 3.5 blocks.
+- **Inventory Totem**: when your offhand has no totem it moves one from your inventory (hotbar as a fallback) into the offhand. It only runs while your own inventory screen is open, and then moves the totem instantly. Settings: Totem delay (ticks after a totem is used) and Totem hotbar slot (1-9; that hotbar slot is also kept filled with a totem from the main inventory, replacing whatever is there; OFF = disabled).
 
 PVP section:
 

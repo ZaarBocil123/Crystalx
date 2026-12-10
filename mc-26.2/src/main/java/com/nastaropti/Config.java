@@ -36,7 +36,7 @@ public final class Config {
     public static boolean autoCrystal = false;
     public static int crystalRange = 4;    // blocks (3-5)
     public static int crystalDelay = 2;    // ticks between actions (0-10)
-    public static int crystalMaxSelf = 8;  // max estimated damage to you (2-20, half hearts)
+    public static int crystalMaxSelf = 12; // max estimated damage to you (2-20, half hearts)
     public static boolean crystalPlace = true;
     public static boolean crystalBreak = true;
     public static boolean hitbox = false;
@@ -92,7 +92,7 @@ public final class Config {
             autoCrystal = Boolean.parseBoolean(p.getProperty("autoCrystal", "false"));
             crystalRange = clamp(parse(p.getProperty("crystalRange"), 4), 3, 5);
             crystalDelay = clamp(parse(p.getProperty("crystalDelay"), 2), 0, 10);
-            crystalMaxSelf = clamp(parse(p.getProperty("crystalMaxSelf"), 8), 2, 20);
+            crystalMaxSelf = clamp(parse(p.getProperty("crystalMaxSelf"), 12), 2, 20);
             crystalPlace = Boolean.parseBoolean(p.getProperty("crystalPlace", "true"));
             crystalBreak = Boolean.parseBoolean(p.getProperty("crystalBreak", "true"));
             hitbox = Boolean.parseBoolean(p.getProperty("hitbox", "false"));

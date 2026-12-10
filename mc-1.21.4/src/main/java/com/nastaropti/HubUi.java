@@ -8,7 +8,8 @@ import org.lwjgl.glfw.GLFWScrollCallback;
  * the mouse/keyboard through GLFW, so it does not depend on Minecraft's widget / input-event classes
  * (which changed a lot between 1.21.4, 1.21.11 and 26.x).
  *
- * Left click toggles an option. Right click on "Fast Crystal" shows / hides its delay settings.
+ * Layout: one panel per category, side by side (CRYSTAL | PVP + KEYS | MISC), every module is a row with a
+ * switch. Left click toggles a module, right click on a module opens / closes its settings.
  */
 public final class HubUi {
     public interface Gfx {
@@ -21,34 +22,34 @@ public final class HubUi {
         int width(String s);
     }
 
-    // ---- gray theme ----
+    // ---- dark theme with a blue accent ----
     private static final int C_BG_TOP = 0xB0101010;
     private static final int C_BG_BOTTOM = 0xB0000000;
-    private static final int C_PANEL = 0xF01C1C1E;
-    private static final int C_BORDER = 0xFF4A4A4E;
-    private static final int C_TITLEBAR = 0xFF2A2A2D;
+    private static final int C_PANEL = 0xF0161618;
+    private static final int C_BORDER = 0xFF2E2E33;
+    private static final int C_HEADER = 0xFF1F1F23;
     private static final int C_DIV = 0xFF38383C;
-    private static final int C_TITLE = 0xFFFFFFFF;
-    private static final int C_SECTION = 0xFF8E8E93;
-    private static final int C_BTN = 0xFF2C2C2F;
-    private static final int C_BTN_HOVER = 0xFF3E3E42;
-    private static final int C_BTN_ON = 0xFF48484C;
-    private static final int C_BTN_BORDER = 0xFF4A4A4E;
-    private static final int C_ACCENT = 0xFFE5E5EA;
-    private static final int C_TEXT = 0xFFF2F2F7;
+    private static final int C_TITLE = 0xFF9BE8FF;
+    private static final int C_ROW_HOVER = 0xFF26262A;
+    private static final int C_ACCENT = 0xFF5AAEFF;
+    private static final int C_TEXT = 0xFFE6E6EA;
     private static final int C_TEXT_DIM = 0xFF8E8E93;
-    private static final int C_SLIDER = 0xFF6A6A70;
+    private static final int C_SW_OFF = 0xFF3A3A3F;
+    private static final int C_KNOB_OFF = 0xFFA8A8AE;
+    private static final int C_SW_ON = 0xFF2F72D8;
+    private static final int C_KNOB_ON = 0xFFFFFFFF;
+    private static final int C_SUB_BG = 0xFF0E0E10;
+    private static final int C_SLIDER = 0xFF2F72D8;
 
     // ---- layout ----
-    private static final int PANEL_W_MAX = 340; // wider Hub; shrinks on small screens
+    private static final int COL_W_MAX = 150;
+    private static final int COL_W_MIN = 96;
+    private static final int COL_GAP = 8;
+    private static final int EDGE = 8;
+    private static final int PAD = 4;
+    private static final int HEAD_H = 20;
+    private static final int ROW = 18;
     private static final int FOOT_H = 12;
-    private int panelW = PANEL_W_MAX;
-    private static final int PAD = 10;
-    private static final int HEAD_H = 24;
-    private static final int SEC_H = 14;
-    private static final int ROW = 22;
-    private static final int BTN_H = 18;
-    private static final int GAP = 6;
 
     private static final int PLACE_MAX = 4;
     private static final int HIT_MAX = 10;
@@ -62,8 +63,7 @@ public final class HubUi {
     private final int[] rBlockEsp = new int[4];
     private final int[] rAnchorBack = new int[4];
     private final int[][] rBlocks = new int[BlockEspList.ALL.length][4];
-    // sliders: 0 place, 1 hit, 2 anchor charges, 3 anchor delay, 4 glow slot, 5 explode slot, 6 trigger charge, 7 hopper delay, 8 hitbox size, 9 crystal range, 10 crystal delay, 11 crystal max self dmg
-    // sliders of the Triggerbot, one per weapon: charge needed before it fires (OFF = never with that weapon)
+    // sliders: 0 place, 1 hit, 2 anchor charges, 3 anchor delay, 4 glow slot, 5 explode slot, 6 trigger sword, 7 totem delay, 8 hitbox size, 9 crystal range, 10 crystal delay, 11 crystal max self dmg, 12-15 trigger axe/mace/trident/other, 16 totem hotbar slot
     private static final int[] TRIG_SL = {6, 12, 13, 14, 15};
     private static final String[] SL_NAME = {"Place delay", "Hit delay", "Charges", "Step delay", "Glowstone slot", "Explode slot",
             "Swords", "Totem delay", "Hitbox size", "Range", "Delay", "Max self dmg",
@@ -83,10 +83,15 @@ public final class HubUi {
     private final int[] rMouseTweaks = new int[4];
     private final int[] rFreecam = new int[4];
     private final int[] rZoom = new int[4];
-    private int px, py, panelH, yCrystal, yPvp, yMisc, yKeys;
+    // panels: crystal, pvp, keys, misc
+    private final int[] pCrystal = new int[4];
+    private final int[] pPvp = new int[4];
+    private final int[] pKeys = new int[4];
+    private final int[] pMisc = new int[4];
+    private int colW = COL_W_MAX, hintY, contentH;
     private int scroll = 0, maxScroll = 0;
 
-    /** Which sub-panel is expanded (right-click a toggle): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Hopper Totem, 6 Hitbox, 7 Auto Crystal. */
+    /** Which sub-panel is expanded (right-click a module): 0 none, 1 Fast Crystal, 2 Auto Anchor, 3 Block ESP, 4 Triggerbot, 5 Inventory Totem, 6 Hitbox, 7 Auto Crystal. */
     private int open = 0;
     // 0 = idle, 1 = waiting for Freecam key, 2 = waiting for Zoom key
     private int listening = 0;
@@ -97,13 +102,13 @@ public final class HubUi {
     private final boolean[] keyWas = new boolean[GLFW.GLFW_KEY_LAST + 1];
     private final boolean[] mouseWas = new boolean[8];
 
+    public HubUi(Runnable closeAction) {
+        this.closeAction = closeAction;
+    }
+
     /** True while waiting for a key bind: Esc then cancels the bind instead of closing the Hub. */
     public boolean isListening() {
         return listening != 0;
-    }
-
-    public HubUi(Runnable closeAction) {
-        this.closeAction = closeAction;
     }
 
     private static boolean in(int[] r, int mx, int my) {
@@ -118,7 +123,7 @@ public final class HubUi {
     }
 
     private int crystalRows() {
-        return 5 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0) + (open == 5 ? 2 : 0) + (open == 7 ? 5 : 0);
+        return 5 + (open == 1 ? 2 : 0) + (open == 2 ? 5 : 0) + (open == 5 ? 2 : 0) + (open == 7 ? 4 : 0);
     }
 
     private int pvpRows() {
@@ -126,31 +131,31 @@ public final class HubUi {
     }
 
     private int miscRows() {
-        return 4 + (open == 3 ? (BlockEspList.ALL.length + 1) / 2 : 0);
+        return 4 + (open == 3 ? BlockEspList.ALL.length : 0);
     }
 
-    private static final int[] OFF = {0, -100, 0, 0};
+    private static int panelH(int rows) {
+        return HEAD_H + PAD + rows * ROW + PAD;
+    }
 
     private void hide(int[] r) {
         set(r, 0, -100, 0, 0);
     }
 
     private void layout(int sw, int sh) {
-        panelH = HEAD_H + 6
-                + (SEC_H + crystalRows() * ROW + GAP)   // CRYSTAL
-                + (SEC_H + pvpRows() * ROW + GAP)       // PVP
-                + (SEC_H + miscRows() * ROW + GAP)      // MISC
-                + (SEC_H + ROW + GAP)                   // KEYS
-                + FOOT_H + PAD;                         // footer hint
-        panelW = Math.max(200, Math.min(PANEL_W_MAX, sw - 16));
-        px = sw / 2 - panelW / 2;
-        maxScroll = Math.max(0, panelH - (sh - 8));
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
-        py = maxScroll > 0 ? 4 - scroll : Math.max(4, sh / 2 - panelH / 2);
-        int x = px + PAD;
-        int w = panelW - PAD * 2;
+        colW = Math.max(COL_W_MIN, Math.min(COL_W_MAX, (sw - EDGE * 2 - COL_GAP * 2) / 3));
+        int totalW = colW * 3 + COL_GAP * 2;
+        int x0 = sw / 2 - totalW / 2;
 
-        int y = py + HEAD_H + 6;
+        int h1 = panelH(crystalRows());
+        int h2 = panelH(pvpRows()) + COL_GAP + panelH(2);
+        int h3 = panelH(miscRows());
+        int hMax = Math.max(h1, Math.max(h2, h3));
+        contentH = hMax + 4 + FOOT_H;
+        maxScroll = Math.max(0, contentH - (sh - 8));
+        scroll = Math.max(0, Math.min(maxScroll, scroll));
+        int top = maxScroll > 0 ? 4 - scroll : Math.max(4, sh / 2 - contentH / 2);
+        hintY = top + hMax + 4;
 
         for (int[] r : rSl) hide(r);
         hide(rAnchorBack);
@@ -159,96 +164,95 @@ public final class HubUi {
         hide(rAcBreak);
         for (int[] r : rBlocks) hide(r);
 
-        // CRYSTAL
-        yCrystal = y;
-        y += SEC_H;
-        set(rFastCrystal, x, y, w, BTN_H);
+        int rw = colW - PAD * 2;
+
+        // ---- column 1: CRYSTAL ----
+        int cx = x0;
+        int x = cx + PAD;
+        set(pCrystal, cx, top, colW, h1);
+        int y = top + HEAD_H + PAD;
+        set(rFastCrystal, x, y, rw, ROW);
         y += ROW;
         if (open == 1) {
-            set(rSl[0], x, y, w, BTN_H);
-            set(rSl[1], x, y + ROW, w, BTN_H);
+            set(rSl[0], x, y, rw, ROW);
+            set(rSl[1], x, y + ROW, rw, ROW);
             y += ROW * 2;
         }
-        set(rFastObsidian, x, y, w, BTN_H);
+        set(rFastObsidian, x, y, rw, ROW);
         y += ROW;
-        set(rAutoAnchor, x, y, w, BTN_H);
+        set(rAutoAnchor, x, y, rw, ROW);
         y += ROW;
         if (open == 2) {
             for (int i = 2; i <= 5; i++) {
-                set(rSl[i], x, y, w, BTN_H);
+                set(rSl[i], x, y, rw, ROW);
                 y += ROW;
             }
-            set(rAnchorBack, x, y, w, BTN_H);
+            set(rAnchorBack, x, y, rw, ROW);
             y += ROW;
         }
-        set(rAutoCrystal, x, y, w, BTN_H);
+        set(rAutoCrystal, x, y, rw, ROW);
         y += ROW;
         if (open == 7) {
             for (int i = 9; i <= 11; i++) {
-                set(rSl[i], x, y, w, BTN_H);
+                set(rSl[i], x, y, rw, ROW);
                 y += ROW;
             }
-            int half = (w - 4) / 2;
-            set(rAcPlace, x, y, half, BTN_H);
-            set(rAcBreak, x + half + 4, y, half, BTN_H);
+            int half = (rw - 2) / 2;
+            set(rAcPlace, x, y, half, ROW);
+            set(rAcBreak, x + half + 2, y, rw - half - 2, ROW);
             y += ROW;
         }
-        set(rHopper, x, y, w, BTN_H);
+        set(rHopper, x, y, rw, ROW);
         y += ROW;
         if (open == 5) {
-            set(rSl[7], x, y, w, BTN_H);
-            set(rSl[16], x, y + ROW, w, BTN_H);
-            y += ROW * 2;
+            set(rSl[7], x, y, rw, ROW);
+            set(rSl[16], x, y + ROW, rw, ROW);
         }
-        y += GAP;
 
-        // PVP
-        yPvp = y;
-        y += SEC_H;
-        set(rTrigger, x, y, w, BTN_H);
+        // ---- column 2: PVP + KEYS ----
+        cx = x0 + colW + COL_GAP;
+        x = cx + PAD;
+        int hp = panelH(pvpRows());
+        set(pPvp, cx, top, colW, hp);
+        y = top + HEAD_H + PAD;
+        set(rTrigger, x, y, rw, ROW);
         y += ROW;
         if (open == 4) {
-            set(rTrigPlayers, x, y, w, BTN_H);
+            set(rTrigPlayers, x, y, rw, ROW);
             y += ROW;
             for (int i : TRIG_SL) {
-                set(rSl[i], x, y, w, BTN_H);
+                set(rSl[i], x, y, rw, ROW);
                 y += ROW;
             }
         }
-        set(rHitbox, x, y, w, BTN_H);
+        set(rHitbox, x, y, rw, ROW);
         y += ROW;
-        if (open == 6) {
-            set(rSl[8], x, y, w, BTN_H);
-            y += ROW;
-        }
-        y += GAP;
+        if (open == 6) set(rSl[8], x, y, rw, ROW);
 
-        // MISC
-        yMisc = y;
-        y += SEC_H;
-        set(rFastExp, x, y, w, BTN_H);
+        int ky = top + hp + COL_GAP;
+        set(pKeys, cx, ky, colW, panelH(2));
+        y = ky + HEAD_H + PAD;
+        set(rFreecam, x, y, rw, ROW);
+        set(rZoom, x, y + ROW, rw, ROW);
+
+        // ---- column 3: MISC ----
+        cx = x0 + (colW + COL_GAP) * 2;
+        x = cx + PAD;
+        set(pMisc, cx, top, colW, h3);
+        y = top + HEAD_H + PAD;
+        set(rFastExp, x, y, rw, ROW);
         y += ROW;
-        set(rChestEsp, x, y, w, BTN_H);
+        set(rChestEsp, x, y, rw, ROW);
         y += ROW;
-        set(rBlockEsp, x, y, w, BTN_H);
+        set(rBlockEsp, x, y, rw, ROW);
         y += ROW;
         if (open == 3) {
-            int half = (w - 4) / 2;
             for (int i = 0; i < BlockEspList.ALL.length; i++) {
-                set(rBlocks[i], x + (i % 2) * (half + 4), y + (i / 2) * ROW, half, BTN_H);
+                set(rBlocks[i], x, y, rw, ROW);
+                y += ROW;
             }
-            y += ((BlockEspList.ALL.length + 1) / 2) * ROW;
         }
-        set(rMouseTweaks, x, y, w, BTN_H);
-        y += ROW + GAP;
-
-        // KEYS
-        yKeys = y;
-        y += SEC_H;
-        int half = (w - 4) / 2;
-        set(rFreecam, x, y, half, BTN_H);
-        set(rZoom, x + half + 4, y, half, BTN_H);
-        y += ROW + GAP;
+        set(rMouseTweaks, x, y, rw, ROW);
     }
 
     // ---- input (polled) ----
@@ -471,39 +475,74 @@ public final class HubUi {
         return t + "..";
     }
 
-    private static void box(Gfx g, int[] r, boolean on, boolean hover) {
-        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? C_BTN_HOVER : (on ? C_BTN_ON : C_BTN));
-        border(g, r[0], r[1], r[2], r[3], C_BTN_BORDER);
-        if (on) g.fill(r[0] + 1, r[1] + 1, r[0] + 3, r[1] + r[3] - 1, C_ACCENT);
+    /** Rectangle with the four corner pixels cut off. */
+    private static void pill(Gfx g, int x, int y, int w, int h, int c) {
+        g.fill(x + 1, y, x + w - 1, y + h, c);
+        g.fill(x, y + 1, x + w, y + h - 1, c);
     }
 
-    /** "Name ........ ON/OFF": label on the left, state on the right. */
-    private void toggle(Gfx g, int[] r, String name, boolean on, boolean enabled, int mx, int my) {
-        box(g, r, on && enabled, in(r, mx, my));
+    private static void rowBg(Gfx g, int[] r, boolean hover) {
+        if (hover) g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], C_ROW_HOVER);
+    }
+
+    /** Active marker: a thin bar on the panel edge, like the module list of other clients. */
+    private static void activeBar(Gfx g, int[] r) {
+        g.fill(r[0] - PAD, r[1], r[0] - PAD + 2, r[1] + r[3], C_ACCENT);
+    }
+
+    private static void sw(Gfx g, int x, int y, boolean on) {
+        pill(g, x, y, 16, 8, on ? C_SW_ON : C_SW_OFF);
+        pill(g, on ? x + 9 : x + 1, y + 1, 6, 6, on ? C_KNOB_ON : C_KNOB_OFF);
+    }
+
+    /** "NAME ........ [switch]". swatch >= 0 draws a small colour square before the name (block list). */
+    private void toggle(Gfx g, int[] r, String name, boolean on, boolean enabled, int mx, int my, int swatch) {
+        rowBg(g, r, in(r, mx, my));
+        boolean act = on && enabled;
+        if (act) activeBar(g, r);
         int ty = r[1] + (r[3] - 8) / 2;
-        g.text(name, r[0] + 8, ty, enabled ? C_TEXT : C_TEXT_DIM);
-        String st = enabled ? (on ? "ON" : "OFF") : "N/A";
-        g.text(st, r[0] + r[2] - 6 - g.width(st), ty, enabled && on ? C_ACCENT : C_TEXT_DIM);
+        int tx = r[0] + 4;
+        if (swatch >= 0) {
+            g.fill(tx, r[1] + 5, tx + 6, r[1] + r[3] - 5, 0xFF000000 | swatch);
+            tx += 10;
+        }
+        String label = trim(g, name.toUpperCase(), r[2] - (tx - r[0]) - 26);
+        g.text(label, tx, ty, act ? C_ACCENT : (enabled ? C_TEXT : C_TEXT_DIM));
+        if (enabled) {
+            sw(g, r[0] + r[2] - 20, r[1] + (r[3] - 8) / 2, on);
+        } else {
+            g.text("N/A", r[0] + r[2] - 4 - g.width("N/A"), ty, C_TEXT_DIM);
+        }
     }
 
-    /** Centered button (key binds). */
-    private void plain(Gfx g, int[] r, String text, boolean active, int mx, int my) {
-        box(g, r, false, in(r, mx, my));
-        if (active) border(g, r[0], r[1], r[2], r[3], C_ACCENT);
-        String s = trim(g, text, r[2] - 6);
-        g.text(s, r[0] + (r[2] - g.width(s)) / 2, r[1] + (r[3] - 8) / 2, active ? C_ACCENT : C_TEXT);
+    private void toggle(Gfx g, int[] r, String name, boolean on, boolean enabled, int mx, int my) {
+        toggle(g, r, name, on, enabled, mx, my, -1);
+    }
+
+    /** Small centred on/off button (Place / Break). */
+    private void chip(Gfx g, int[] r, String name, boolean on, int mx, int my) {
+        pill(g, r[0], r[1] + 1, r[2], r[3] - 2, on ? C_SW_ON : (in(r, mx, my) ? C_ROW_HOVER : C_SW_OFF));
+        String s = name.toUpperCase();
+        g.text(s, r[0] + (r[2] - g.width(s)) / 2, r[1] + (r[3] - 8) / 2, on ? C_KNOB_ON : C_TEXT_DIM);
+    }
+
+    /** Key bind row: "FREECAM ...... [H]". */
+    private void keyRow(Gfx g, int[] r, String name, String key, boolean active, int mx, int my) {
+        rowBg(g, r, in(r, mx, my));
+        if (active) activeBar(g, r);
+        int ty = r[1] + (r[3] - 8) / 2;
+        g.text(name.toUpperCase(), r[0] + 4, ty, active ? C_ACCENT : C_TEXT);
+        g.text(key, r[0] + r[2] - 4 - g.width(key), ty, active ? C_ACCENT : C_TEXT_DIM);
     }
 
     private void slider(Gfx g, int i, int mx, int my) {
         int[] r = rSl[i];
         int value = sliderValue(i);
         boolean hover = in(r, mx, my);
-        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? C_BTN_HOVER : C_BTN);
+        g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? C_ROW_HOVER : C_SUB_BG);
         int filled = (int) (((value - SL_MIN[i]) / (double) (SL_MAX[i] - SL_MIN[i])) * (r[2] - 2));
-        g.fill(r[0] + 1, r[1] + 1, r[0] + 1 + filled, r[1] + r[3] - 1, C_SLIDER);
-        border(g, r[0], r[1], r[2], r[3], C_BTN_BORDER);
-        int ty = r[1] + (r[3] - 8) / 2;
-        g.text(SL_NAME[i], r[0] + 8, ty, C_TEXT);
+        g.fill(r[0] + 1, r[1] + r[3] - 3, r[0] + 1 + filled, r[1] + r[3] - 1, C_SLIDER);
+        int ty = r[1] + (r[3] - 8) / 2 - 1;
         String v;
         if (i == 2) v = value + (value == 1 ? " glowstone" : " glowstones");
         else if (i == 4 || i == 5) v = value == 0 ? "auto" : "slot " + value;
@@ -514,17 +553,21 @@ public final class HubUi {
         else if (i == 11) v = value + " hp";
         else if (i == 16) v = value == 0 ? "OFF" : "slot " + value;
         else v = value == 0 ? "instant" : value + (value == 1 ? " tick" : " ticks");
-        g.text(v, r[0] + r[2] - 6 - g.width(v), ty, C_TEXT);
+        g.text(trim(g, SL_NAME[i], r[2] - g.width(v) - 16), r[0] + 4, ty, C_TEXT);
+        g.text(v, r[0] + r[2] - 4 - g.width(v), ty, C_TEXT_DIM);
     }
 
     private static String keyLabel(int code, boolean waiting) {
         return waiting ? "[ ... ]" : "[" + Config.keyName(code) + "]";
     }
 
-    private void section(Gfx g, String title, int y) {
-        int x = px + PAD;
-        g.text(title, x, y + 1, C_SECTION);
-        g.fill(x + g.width(title) + 6, y + 5, px + panelW - PAD, y + 6, C_DIV);
+    private void panel(Gfx g, int[] p, String title) {
+        g.fill(p[0], p[1], p[0] + p[2], p[1] + p[3], C_PANEL);
+        g.fill(p[0], p[1], p[0] + p[2], p[1] + HEAD_H, C_HEADER);
+        g.fill(p[0], p[1] + HEAD_H, p[0] + p[2], p[1] + HEAD_H + 1, C_DIV);
+        border(g, p[0], p[1], p[2], p[3], C_BORDER);
+        g.fill(p[0] + 6, p[1] + 6, p[0] + 12, p[1] + 12, C_ACCENT);
+        g.text(title, p[0] + 17, p[1] + (HEAD_H - 8) / 2, C_TITLE);
     }
 
     // ---- scrolling ----
@@ -553,18 +596,12 @@ public final class HubUi {
         }
         layout(sw, sh);
         poll(mx, my);
-        layout(sw, sh); // re-layout in case a right click opened / closed the crystal settings
+        layout(sw, sh); // re-layout in case a right click opened / closed a settings list
 
         g.gradient(0, 0, sw, sh, C_BG_TOP, C_BG_BOTTOM);
-        g.fill(px, py, px + panelW, py + panelH, C_PANEL);
-        g.fill(px, py, px + panelW, py + HEAD_H, C_TITLEBAR);
-        g.fill(px, py + HEAD_H, px + panelW, py + HEAD_H + 1, C_DIV);
-        border(g, px, py, panelW, panelH, C_BORDER);
 
-        String title = "Nastaropti Hub";
-        g.text(title, px + panelW / 2 - g.width(title) / 2, py + (HEAD_H - 8) / 2, C_TITLE);
-
-        section(g, "CRYSTAL  (right-click: settings)", yCrystal);
+        // ---- CRYSTAL ----
+        panel(g, pCrystal, "CRYSTAL");
         toggle(g, rFastCrystal, "Fast Crystal", Config.fastCrystal, true, mx, my);
         if (open == 1) {
             slider(g, 0, mx, my);
@@ -579,8 +616,8 @@ public final class HubUi {
         toggle(g, rAutoCrystal, "Auto Crystal", Config.autoCrystal, true, mx, my);
         if (open == 7) {
             for (int i = 9; i <= 11; i++) slider(g, i, mx, my);
-            toggle(g, rAcPlace, "Place", Config.crystalPlace, true, mx, my);
-            toggle(g, rAcBreak, "Break", Config.crystalBreak, true, mx, my);
+            chip(g, rAcPlace, "Place", Config.crystalPlace, mx, my);
+            chip(g, rAcBreak, "Break", Config.crystalBreak, mx, my);
         }
         toggle(g, rHopper, "Inventory Totem", Config.hopperTotem, true, mx, my);
         if (open == 5) {
@@ -588,7 +625,8 @@ public final class HubUi {
             slider(g, 16, mx, my);
         }
 
-        section(g, "PVP  (right-click: settings)", yPvp);
+        // ---- PVP ----
+        panel(g, pPvp, "PVP");
         toggle(g, rTrigger, "Triggerbot", Config.triggerbot, true, mx, my);
         if (open == 4) {
             toggle(g, rTrigPlayers, "Players only", Config.triggerPlayersOnly, true, mx, my);
@@ -597,35 +635,34 @@ public final class HubUi {
         toggle(g, rHitbox, "Expand Hitbox", Config.hitbox, true, mx, my);
         if (open == 6) slider(g, 8, mx, my);
 
-        section(g, "MISC  (right-click Block ESP: pick blocks)", yMisc);
+        // ---- KEYS ----
+        panel(g, pKeys, "KEYS");
+        keyRow(g, rFreecam, "Freecam", keyLabel(Config.freecamKey, listening == 1), listening == 1, mx, my);
+        keyRow(g, rZoom, "Zoom", keyLabel(Config.zoomKey, listening == 2), listening == 2, mx, my);
+
+        // ---- MISC ----
+        panel(g, pMisc, "MISC");
         toggle(g, rFastExp, "Fast EXP", Config.fastExp, true, mx, my);
         toggle(g, rChestEsp, "Chest ESP", Config.chestEsp, true, mx, my);
         toggle(g, rBlockEsp, "Block ESP", Config.blockEsp, true, mx, my);
         if (open == 3) {
             for (int i = 0; i < BlockEspList.ALL.length; i++) {
                 BlockEspList.Entry e = BlockEspList.ALL[i];
-                boolean on = BlockEspList.isOn(e.key());
-                int[] r = rBlocks[i];
-                box(g, r, on, in(r, mx, my));
-                g.fill(r[0] + 6, r[1] + 5, r[0] + 14, r[1] + r[3] - 5, 0xFF000000 | e.color());
-                g.text(trim(g, e.label(), r[2] - 24), r[0] + 18, r[1] + (r[3] - 8) / 2, on ? C_TEXT : C_TEXT_DIM);
+                toggle(g, rBlocks[i], e.label(), BlockEspList.isOn(e.key()), true, mx, my, e.color());
             }
         }
         toggle(g, rMouseTweaks, "Mouse Tweaks", Config.mouseTweaks, MouseTweaksToggle.available(), mx, my);
 
-        section(g, listening != 0 ? "KEYS  -  press a key (Esc = cancel, Del = none)" : "KEYS", yKeys);
-        plain(g, rFreecam, "Freecam " + keyLabel(Config.freecamKey, listening == 1), listening == 1, mx, my);
-        plain(g, rZoom, "Zoom " + keyLabel(Config.zoomKey, listening == 2), listening == 2, mx, my);
-
-        String hint = "Esc = close";
-        g.text(hint, px + panelW / 2 - g.width(hint) / 2, py + panelH - PAD - FOOT_H + 2, C_TEXT_DIM);
+        // hint line under the panels
+        String hint = listening != 0 ? "Press a key  (Esc = cancel, Del = none)" : "Right-click a module for settings   |   Esc = close";
+        g.text(hint, sw / 2 - g.width(hint) / 2, hintY + 2, listening != 0 ? C_ACCENT : C_TEXT_DIM);
 
         // scrollbar (only when the Hub is taller than the screen)
         if (maxScroll > 0) {
             int trackH = sh - 8;
-            int thumbH = Math.max(16, (int) (trackH * (double) trackH / panelH));
+            int thumbH = Math.max(16, (int) (trackH * (double) trackH / contentH));
             int thumbY = 4 + (int) ((trackH - thumbH) * (scroll / (double) maxScroll));
-            int bx = px + panelW + 4;
+            int bx = sw - 5;
             g.fill(bx, 4, bx + 3, 4 + trackH, C_DIV);
             g.fill(bx, thumbY, bx + 3, thumbY + thumbH, C_SLIDER);
         }

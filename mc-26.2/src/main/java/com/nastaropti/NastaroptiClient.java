@@ -127,7 +127,7 @@ public class NastaroptiClient implements ClientModInitializer {
         else if (anchorPrevSlot >= 0) anchorReset(c);
         if (Config.triggerbot) triggerbotTick(c, c.gui.screen() == null);
         if (Config.autoCrystal) autoCrystalTick(c, c.gui.screen() == null);
-        if (Config.hopperTotem) hopperTotemTick(c, c.gui.screen() == null, c.gui.screen() instanceof InventoryScreen);
+        if (Config.hopperTotem && c.gui.screen() instanceof InventoryScreen) hopperTotemTick(c, false, true);
         if (Config.fastCrystal) fastCrystalTick(c);
         if (Config.fastExp) fastExpTick(c);
         if (Config.fastObsidian) fastObsidianTick(c);
@@ -329,7 +329,7 @@ public class NastaroptiClient implements ClientModInitializer {
     }
 
     // ---- inventory totem: keeps a totem in your offhand (and optionally in one hotbar slot) ----
-    // Works with no screen open and also while your own inventory is open (then without any delay).
+    // Only active while your own inventory screen is open (then without any delay).
     private static int hopperTimer = 0;
 
     private static void totemSwap(Minecraft c, int menuSlot, int button) {
@@ -368,13 +368,32 @@ public class NastaroptiClient implements ClientModInitializer {
     }
 
     // ---- auto crystal ----
-    // Rough explosion damage (power 6, no armor, full exposure) so it errs on the side of "this would hurt".
+    // Explosion damage estimate: vanilla crystal formula (power 6) + the armor reduction of whoever is hit.
+    // (Without armor the old estimate said "ouch" for every crystal within ~8 blocks, so nothing was ever placed.)
     private static float explosionDamage(double x, double y, double z, Entity e) {
-        double dx = x - e.getX(), dy = y - (e.getY() + 0.9), dz = z - e.getZ();
-        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > 12.0) return 0f;
-        double impact = 1.0 - d / 12.0;
-        return (float) ((impact * impact + impact) / 2.0 * 7.0 * 12.0 + 1.0);
+        double dx = x - e.getX(), dy = y - e.getY(), dz = z - e.getZ();
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz) / 12.0;
+        if (d > 1.0) return 0f;
+        double impact = 1.0 - d;
+        float dmg = (float) ((impact * impact + impact) / 2.0 * 7.0 * 12.0 + 1.0);
+        if (e instanceof LivingEntity le) {
+            float armor = armorOf(le);
+            float tough = armor >= 20f ? 6f : (armor >= 10f ? 2f : 0f);
+            float pts = Math.min(20f, Math.max(armor / 5f, armor - dmg / (2f + tough / 4f)));
+            dmg *= 1f - pts / 25f;
+        }
+        return dmg;
+    }
+
+    /** Armor points of an entity; looked up by reflection so it survives renames between versions. */
+    private static float armorOf(LivingEntity le) {
+        for (String n : new String[]{"getArmorValue", "getArmor"}) {
+            try {
+                return ((Number) le.getClass().getMethod(n).invoke(le)).floatValue();
+            } catch (Throwable ignored) {
+            }
+        }
+        return 0f;
     }
 
     private static Player crystalTarget(Minecraft c) {
@@ -411,7 +430,7 @@ public class NastaroptiClient implements ClientModInitializer {
             EndCrystal best = null;
             float bestScore = -1e9f;
             for (EndCrystal cr : c.level.getEntitiesOfClass(EndCrystal.class, box)) {
-                if (!cr.isAlive() || c.player.distanceTo(cr) > range) continue;
+                if (!cr.isAlive() || c.player.distanceTo(cr) > Math.min(range, 3.5)) continue;
                 float self = explosionDamage(cr.getX(), cr.getY(), cr.getZ(), c.player);
                 float tgt = explosionDamage(cr.getX(), cr.getY(), cr.getZ(), target);
                 if (self > Config.crystalMaxSelf || self >= myHp - 1f || tgt < 4f) continue;
